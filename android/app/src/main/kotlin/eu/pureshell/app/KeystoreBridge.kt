@@ -28,8 +28,12 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Signature
+import java.security.ProviderException
 import java.security.interfaces.ECPublicKey
+import java.security.interfaces.RSAPublicKey
+import java.security.spec.AlgorithmParameterSpec
 import java.security.spec.ECGenParameterSpec
+import java.security.spec.RSAKeyGenParameterSpec
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -62,7 +66,11 @@ class KeystoreBridge(private val activity: FragmentActivity) {
         try {
             when (call.method) {
                 "capabilities" -> result.success(capabilities())
-                "generateKey" -> generateKey(call.argument<String>("alias")!!, result)
+                "generateKey" -> generateKey(
+                    call.argument<String>("alias")!!,
+                    call.argument<String>("type") ?: "ec256",
+                    result,
+                )
                 "securityLevel" -> result.success(securityLevel(call.argument<String>("alias")!!))
                 "publicKey" -> result.success(publicKey(call.argument<String>("alias")!!))
                 "sign" -> sign(
@@ -125,9 +133,23 @@ class KeystoreBridge(private val activity: FragmentActivity) {
 
     // ---- EC signing keys -------------------------------------------------
 
-    private fun ecSpec(alias: String, strongBox: Boolean): KeyGenParameterSpec {
+    /** The signing key types the app can ask for ("type" in generateKey). */
+    private fun keyAlgorithm(type: String): String = when (type) {
+        "ec256" -> KeyProperties.KEY_ALGORITHM_EC
+        "rsa2048", "rsa3072" -> KeyProperties.KEY_ALGORITHM_RSA
+        else -> throw IllegalArgumentException("unknown key type")
+    }
+
+    private fun algorithmSpec(type: String): AlgorithmParameterSpec = when (type) {
+        "ec256" -> ECGenParameterSpec("secp256r1")
+        "rsa2048" -> RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4)
+        "rsa3072" -> RSAKeyGenParameterSpec(3072, RSAKeyGenParameterSpec.F4)
+        else -> throw IllegalArgumentException("unknown key type")
+    }
+
+    private fun keySpec(alias: String, type: String, strongBox: Boolean): KeyGenParameterSpec {
         val b = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
-            .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+            .setAlgorithmParameterSpec(algorithmSpec(type))
             .setDigests(KeyProperties.DIGEST_SHA256)
             .setUserAuthenticationRequired(true)
             // Timeout 0: every single use needs the user.
@@ -137,11 +159,19 @@ class KeystoreBridge(private val activity: FragmentActivity) {
             // small security gain of invalidation (the device credential still
             // protects the key, and the key is not usable without the user).
             .setInvalidatedByBiometricEnrollment(false)
+        // SSH uses RSASSA-PKCS1-v1_5 (rsa-sha2-256), never PSS.
+        if (type != "ec256") b.setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
         if (strongBox) b.setIsStrongBoxBacked(true)
         return b.build()
     }
 
-    private fun generateKey(alias: String, result: MethodChannel.Result) {
+    /**
+     * type: "ec256" (StrongBox, then TEE), "rsa2048" (StrongBox, then TEE) or
+     * "rsa3072" (TEE only: StrongBox does not support it, checked on a
+     * Motorola edge 50 neo). The app decides whether a SOFTWARE result is
+     * acceptable, from the securityLevel it gets back.
+     */
+    private fun generateKey(alias: String, type: String, result: MethodChannel.Result) {
         if (!isDeviceSecure()) {
             result.error("no_screen_lock", "A screen lock is required", null)
             return
@@ -150,29 +180,52 @@ class KeystoreBridge(private val activity: FragmentActivity) {
             result.error("exists", "Alias already exists", null)
             return
         }
-        var strongBox = true
-        val generator = KeyPairGenerator.getInstance(
-            KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore",
-        )
-        try {
-            generator.initialize(ecSpec(alias, true))
-            generator.generateKeyPair()
-        } catch (e: StrongBoxUnavailableException) {
-            strongBox = false
-            generator.initialize(ecSpec(alias, false))
+        val generator = KeyPairGenerator.getInstance(keyAlgorithm(type), "AndroidKeyStore")
+        var strongBox = type != "rsa3072"
+        if (strongBox) {
+            try {
+                generator.initialize(keySpec(alias, type, true))
+                generator.generateKeyPair()
+            } catch (e: StrongBoxUnavailableException) {
+                strongBox = false
+            } catch (e: ProviderException) {
+                // RSA only: a StrongBox that cannot make the key. EC keeps
+                // its earlier behaviour (other errors are real errors).
+                if (type == "ec256") throw e
+                strongBox = false
+            }
+        }
+        if (!strongBox) {
+            generator.initialize(keySpec(alias, type, false))
             generator.generateKeyPair()
         }
-        result.success(
-            mapOf(
-                "securityLevel" to levelOf(alias, strongBoxRequested = strongBox),
-                "publicKey" to publicKey(alias),
-            ),
+        val out = mutableMapOf<String, Any>(
+            "securityLevel" to levelOf(alias, strongBoxRequested = strongBox),
         )
+        if (type == "ec256") {
+            out["publicKey"] = publicKey(alias)
+        } else {
+            val pub = keyStore.getCertificate(alias).publicKey as RSAPublicKey
+            out["modulus"] = unsigned(pub.modulus)
+            out["exponent"] = unsigned(pub.publicExponent)
+        }
+        result.success(out)
     }
 
-    /** Uncompressed point 0x04 || X || Y of the public key. */
+    /** Big-endian bytes without the sign byte BigInteger adds. */
+    private fun unsigned(v: java.math.BigInteger): ByteArray {
+        val raw = v.toByteArray()
+        return if (raw.size > 1 && raw[0] == 0.toByte()) raw.copyOfRange(1, raw.size) else raw
+    }
+
+    /**
+     * EC: uncompressed point 0x04 || X || Y of the public key. RSA: the
+     * X.509 encoding (the app gets modulus and exponent from generateKey).
+     */
     private fun publicKey(alias: String): ByteArray {
-        val pub = keyStore.getCertificate(alias).publicKey as ECPublicKey
+        val any = keyStore.getCertificate(alias).publicKey
+        if (any !is ECPublicKey) return any.encoded
+        val pub = any
         fun fixed(v: java.math.BigInteger): ByteArray {
             val raw = v.toByteArray().let { if (it.size > 1 && it[0] == 0.toByte()) it.copyOfRange(1, it.size) else it }
             return ByteArray(32 - raw.size) + raw
@@ -215,12 +268,16 @@ class KeystoreBridge(private val activity: FragmentActivity) {
         result: MethodChannel.Result,
     ) {
         val key = keyStore.getKey(alias, null) as PrivateKey
-        val signature = Signature.getInstance("SHA256withECDSA")
+        // The algorithm follows the key: ECDSA, or RSASSA-PKCS1-v1_5 (SSH
+        // rsa-sha2-256).
+        val signature = Signature.getInstance(
+            if (key.algorithm == KeyProperties.KEY_ALGORITHM_RSA) "SHA256withRSA" else "SHA256withECDSA",
+        )
         signature.initSign(key)
         prompt(BiometricPrompt.CryptoObject(signature), title, subtitle, result) { r ->
             val s = r.cryptoObject!!.signature!!
             s.update(data)
-            s.sign() // DER-encoded ECDSA signature
+            s.sign() // DER-encoded ECDSA signature, or the raw RSA signature
         }
     }
 
@@ -239,7 +296,7 @@ class KeystoreBridge(private val activity: FragmentActivity) {
             .setKeySize(256)
             .setUserAuthenticationRequired(true)
             .setUserAuthenticationParameters(0, KEYSTORE_AUTH)
-            .setInvalidatedByBiometricEnrollment(false) // see ecSpec()
+            .setInvalidatedByBiometricEnrollment(false) // see keySpec()
             .build()
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         generator.init(spec)
