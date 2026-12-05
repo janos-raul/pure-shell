@@ -4,7 +4,7 @@ All notable changes to Pure-Shell. Versions are the app version
 (`x.y.z`). Android builds also carry a build number (`+N`); Windows packages
 are `x.y.z.0`.
 
-## 1.4.0 (2026-12-05; Android first, Windows follows)
+## 1.4.0 (2026-12-05)
 
 ### Added
 
