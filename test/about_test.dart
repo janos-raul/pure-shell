@@ -182,7 +182,7 @@ void main() {
           ))
             w.value,
         ],
-        ['keys', 'settings', 'help', 'about'],
+        ['keys', 'hostkeys', 'settings', 'help', 'about'],
       );
       await t.tap(find.text('About'));
       await t.pumpAndSettle();

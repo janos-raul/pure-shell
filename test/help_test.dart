@@ -210,6 +210,7 @@ void main() {
       final text = _all(helpTopicById(helpFirstConnect)!);
       expect(text, contains('Nothing is sent to the server'));
       expect(text, contains('Remove trusted key'));
+      expect(text, contains('Host keys in the menu'));
       expect(
         text,
         contains('ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'),

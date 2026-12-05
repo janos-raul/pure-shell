@@ -242,4 +242,37 @@ void main() {
     expect(bar('Old'), hostColorOf('grey')!.color);
     expect(decoration('Old').gradient, isNotNull);
   });
+
+  testWidgets('the menu opens the Host keys screen', (t) async {
+    final store = MemorySecureStore();
+    final hosts = HostRepository(store);
+    await hosts.upsert(
+      const Host(id: '1', label: 'Web', hostname: 'example.com', username: 'u'),
+    );
+    final known = KnownHostsStore(store);
+    await known.trust(
+      'example.com',
+      22,
+      const HostKey(type: 'ssh-ed25519', fingerprint: 'SHA256:AAAA'),
+    );
+    final keystore = FakeKeystore();
+    await t.pumpWidget(
+      MaterialApp(
+        home: HostListScreen(
+          hosts: hosts,
+          knownHosts: known,
+          settings: TerminalSettings(store),
+          keyService: KeyService(keystore, KeyRepository(store)),
+          lock: AppLockController(keystore, AppLockSettings(store)),
+          screenshots: ScreenshotSettings(store, _Window()),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Menu'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Host keys'));
+    await t.pumpAndSettle();
+    expect(find.text('SHA256:AAAA'), findsOneWidget);
+  });
 }

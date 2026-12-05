@@ -22,6 +22,7 @@ import '../../core/keys/ssh_key.dart';
 import '../host_colors.dart';
 import '../private_input.dart';
 import '../snippets/snippets_screen.dart';
+import 'host_key_dialogs.dart';
 
 /// Add or edit a host. When editing, also shows the trusted host key with a
 /// button to remove it (the only way past a host key mismatch).
@@ -130,29 +131,8 @@ class _HostEditScreenState extends State<HostEditScreen> {
 
   Future<void> _removeKey() async {
     final h = widget.host!;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Remove trusted host key?'),
-        content: const Text(
-          'Only do this if you know why the server key changed, for example '
-          'after a reinstall. The next connection will ask you to trust the '
-          'key it presents.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            style: destructiveTextStyle(),
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
+    final ok = await confirmRemoveTrustedKey(context);
+    if (!ok) return;
     await widget.knownHosts.remove(h.hostname, h.port);
     await _loadTrusted();
   }

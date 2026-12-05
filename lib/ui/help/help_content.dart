@@ -278,7 +278,7 @@ final List<HelpTopic> _androidHelpTopics = [
         'example it was reinstalled) or someone is intercepting the '
         'connection. If you are sure the change is legitimate, check the new '
         'fingerprint on the server itself or with its administrator. Then '
-        'open Edit host, tap Remove trusted key, and connect again to go '
+        'open Edit host (or Host keys in the menu), tap Remove trusted key, and connect again to go '
         'through the first-connection prompt.',
       ),
     ],
@@ -662,7 +662,7 @@ final List<HelpTopic> _windowsHelpTopics = [
         'example it was reinstalled) or someone is intercepting the '
         'connection. If you are sure the change is legitimate, check the new '
         'fingerprint on the server itself or with its administrator. Then '
-        'open Edit host, click Remove trusted key, and connect again to go '
+        'open Edit host (or Host keys in the menu), click Remove trusted key, and connect again to go '
         'through the first-connection prompt.',
       ),
     ],

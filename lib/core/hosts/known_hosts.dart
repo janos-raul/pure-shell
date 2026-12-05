@@ -85,6 +85,9 @@ class KnownHostsStore {
     jsonEncode(keys.map((k, v) => MapEntry(k, v.toJson()))),
   );
 
+  /// Every trusted key, by [entryKey] (`hostname:port`).
+  Future<Map<String, HostKey>> listAll() => _load();
+
   Future<HostKey?> get(String hostname, int port) async =>
       (await _load())[entryKey(hostname, port)];
 

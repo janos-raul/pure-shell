@@ -19,6 +19,13 @@ are `x.y.z.0`.
   already have; choose another colour, or None, in Edit host. The colour is
   stored with the host, encrypted like the rest of it.
 
+- **Host keys screen.** A new "Host keys" entry in the host list menu lists the
+  key every server showed on the first connection (its type and SHA-256
+  fingerprint, which you can copy) next to the host it belongs to. Remove
+  trusted key, on the same screen or in Edit host, makes Pure-Shell ask again
+  on the next connection; it still asks you to confirm first. Nothing leaves
+  the device.
+
 ### Fixed
 
 - **Newer emoji no longer shift the rest of the line.** Emoji added to Unicode

@@ -27,6 +27,7 @@ import '../snippets/snippets_screen.dart';
 import '../settings/settings_screen.dart';
 import 'connect_flow.dart';
 import 'host_edit_screen.dart';
+import 'host_keys_screen.dart';
 import 'welcome_view.dart';
 
 class HostListScreen extends StatefulWidget {
@@ -94,6 +95,10 @@ class _HostListScreenState extends State<HostListScreen> {
   Future<void> _openMenuItem(String item) async {
     final Widget page = switch (item) {
       'keys' => KeysScreen(keyService: widget.keyService),
+      'hostkeys' => HostKeysScreen(
+        hosts: widget.hosts,
+        knownHosts: widget.knownHosts,
+      ),
       'snippets' => SnippetsScreen(snippets: widget.snippets!),
       'help' => const HelpScreen(),
       'about' => const AboutScreen(),
@@ -170,6 +175,7 @@ class _HostListScreenState extends State<HostListScreen> {
             onSelected: _openMenuItem,
             itemBuilder: (_) => [
               _menuItem('keys', 'Keys', Icons.vpn_key_outlined),
+              _menuItem('hostkeys', 'Host keys', Icons.verified_user_outlined),
               if (widget.snippets != null)
                 _menuItem('snippets', 'Snippets', Icons.bookmarks_outlined),
               _menuItem('settings', 'Settings', Icons.settings_outlined),
