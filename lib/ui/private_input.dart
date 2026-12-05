@@ -29,9 +29,18 @@ class PrivateTextFormField extends StatelessWidget {
     this.style,
     this.minLines,
     this.maxLines = 1,
+    this.focusNode,
+    this.onChanged,
+    this.onEditingComplete,
   });
 
   final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+
+  /// Replaces the default end of editing, which drops the focus (and the
+  /// keyboard) on Enter.
+  final VoidCallback? onEditingComplete;
   final InputDecoration? decoration;
   final TextInputType? keyboardType;
   final String? Function(String?)? validator;
@@ -49,6 +58,9 @@ class PrivateTextFormField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
+      focusNode: focusNode,
+      onChanged: onChanged,
+      onEditingComplete: onEditingComplete,
       decoration: decoration,
       style: style,
       keyboardType: keyboardType,
@@ -90,7 +102,11 @@ class PrivateTerminalView extends StatelessWidget {
     this.onKeyEvent,
     this.onSecondaryTapDown,
     this.viewKey,
+    this.scrollController,
   });
+
+  /// Lets the screen scroll the terminal (search jumps to a match).
+  final ScrollController? scrollController;
 
   /// Key of the inner TerminalView, to open its text input connection.
   final GlobalKey<TerminalViewState>? viewKey;
@@ -128,6 +144,7 @@ class PrivateTerminalView extends StatelessWidget {
       key: viewKey,
       focusNode: focusNode,
       controller: controller,
+      scrollController: scrollController,
       autofocus: autofocus,
       hardwareKeyboardOnly: hardwareKeyboardOnly,
       shortcuts: shortcuts,

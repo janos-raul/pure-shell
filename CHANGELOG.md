@@ -26,6 +26,14 @@ are `x.y.z.0`.
   on the next connection; it still asks you to confirm first. Nothing leaves
   the device.
 
+- **Search the output.** A magnifier in the top bar of a session (on Windows
+  also **Ctrl+Shift+F**) opens a search field. Every match in the terminal's
+  scrollback is highlighted, the counter shows which one you are on, and the
+  arrows (or Enter) step through them, jumping the view to each. It ignores
+  capital letters and finds words the screen wrapped onto two lines. Back (Esc
+  on Windows) closes it. What you type is not saved or sent anywhere. There is
+  a Help topic "Search the output".
+
 ### Fixed
 
 - **Newer emoji no longer shift the rest of the line.** Emoji added to Unicode

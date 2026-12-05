@@ -8,6 +8,7 @@
 // any later version. See the LICENSE file for details.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,6 +24,7 @@ import 'package:pureshell/core/storage/secure_store.dart';
 import 'package:pureshell/core/storage/terminal_settings.dart';
 import 'package:pureshell/ui/host_colors.dart';
 import 'package:pureshell/ui/lock/app_lock_gate.dart';
+import 'package:pureshell/ui/private_input.dart';
 import 'package:pureshell/core/ssh/session_keeper.dart';
 import 'package:pureshell/ui/terminal/direct_input.dart';
 import 'package:pureshell/ui/terminal/terminal_screen.dart';
@@ -38,6 +40,7 @@ const _host = Host(
 
 class _FakeSession implements SSHSession {
   final stdinData = StreamController<Uint8List>();
+  final outC = StreamController<Uint8List>();
   final doneC = Completer<void>();
   final sent = <int>[];
 
@@ -48,7 +51,7 @@ class _FakeSession implements SSHSession {
   @override
   StreamSink<Uint8List> get stdin => stdinData.sink;
   @override
-  Stream<Uint8List> get stdout => const Stream.empty();
+  Stream<Uint8List> get stdout => outC.stream;
   @override
   Stream<Uint8List> get stderr => const Stream.empty();
   @override
@@ -315,6 +318,104 @@ void main() {
       expect(spans, hasLength(1));
       expect(spans.single.style?.color, hostColorOf('magenta')!.color);
       expect(find.text('Stay'), findsOneWidget);
+    });
+  });
+
+  group('scrollback search', () {
+    void portrait(WidgetTester t) {
+      t.view.physicalSize = const Size(600, 1000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+    }
+
+    Future<void> showOutput(WidgetTester t, String text) async {
+      conn.fake!.outC.add(Uint8List.fromList(utf8.encode(text)));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> openSearch(WidgetTester t) async {
+      await t.tap(find.byKey(const ValueKey('search-button')));
+      await t.pumpAndSettle();
+    }
+
+    String count(WidgetTester t) =>
+        t.widget<Text>(find.byKey(const ValueKey('search-count'))).data!;
+
+    testWidgets('the search button opens a field; typing counts matches', (
+      t,
+    ) async {
+      portrait(t);
+      await pumpScreen(t);
+      await showOutput(t, 'alpha\r\nbeta\r\nalpha two\r\n');
+      expect(find.byKey(const ValueKey('search-field')), findsNothing);
+      await openSearch(t);
+      expect(find.byKey(const ValueKey('search-field')), findsOneWidget);
+      expect(find.text('Test'), findsNothing, reason: 'the title is replaced');
+
+      await t.enterText(find.byKey(const ValueKey('search-field')), 'ALPHA');
+      await t.pump();
+      expect(count(t), '2 of 2', reason: 'newest first, case ignored');
+      await t.tap(find.byKey(const ValueKey('search-previous')));
+      await t.pump();
+      expect(count(t), '1 of 2');
+      await t.tap(find.byKey(const ValueKey('search-next')));
+      await t.pump();
+      expect(count(t), '2 of 2');
+
+      await t.enterText(find.byKey(const ValueKey('search-field')), 'zzz');
+      await t.pump();
+      expect(count(t), 'No matches');
+    });
+
+    testWidgets('closing restores the title and the buttons', (t) async {
+      portrait(t);
+      await pumpScreen(t);
+      await showOutput(t, 'alpha\r\n');
+      await openSearch(t);
+      await t.enterText(find.byKey(const ValueKey('search-field')), 'alpha');
+      await t.tap(find.byKey(const ValueKey('search-close')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('search-field')), findsNothing);
+      expect(find.text('Test'), findsOneWidget);
+      expect(find.byKey(const ValueKey('search-button')), findsOneWidget);
+      expect(find.byTooltip('Disconnect'), findsOneWidget);
+    });
+
+    testWidgets('Back closes the search first, then asks to disconnect', (
+      t,
+    ) async {
+      portrait(t);
+      await pumpScreen(t);
+      await openSearch(t);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('search-field')), findsNothing);
+      expect(find.text('Stay'), findsNothing, reason: 'no dialog yet');
+
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(
+        find.text('Stay'),
+        findsOneWidget,
+        reason: 'the Disconnect dialog',
+      );
+    });
+
+    testWidgets('the query is not kept after closing', (t) async {
+      portrait(t);
+      await pumpScreen(t);
+      await showOutput(t, 'alpha\r\n');
+      await openSearch(t);
+      await t.enterText(find.byKey(const ValueKey('search-field')), 'alpha');
+      await t.tap(find.byKey(const ValueKey('search-close')));
+      await t.pumpAndSettle();
+      await openSearch(t);
+      final field = t.widget<PrivateTextFormField>(
+        find.byKey(const ValueKey('search-field')),
+      );
+      expect(field.controller!.text, isEmpty);
+      expect(find.byKey(const ValueKey('search-count')), findsOneWidget);
+      expect(count(t), isEmpty);
     });
   });
 }

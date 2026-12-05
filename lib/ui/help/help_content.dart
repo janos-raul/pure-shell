@@ -372,6 +372,32 @@ final List<HelpTopic> _androidHelpTopics = [
     ],
   ),
   const HelpTopic(
+    'search',
+    'Search the output',
+    'Find text in the scrollback with the magnifier',
+    [
+      HelpText(
+        'Tap the magnifier in the top bar (in landscape, tap the top edge of '
+        'the screen first) and type. Every place the text occurs in the '
+        'output is highlighted and the counter shows which one you are on. It '
+        'starts at the newest. The arrows go to the previous (older) and next '
+        '(newer) match, and the search key on the keyboard goes to the next '
+        'one. Capital letters do not matter.',
+      ),
+      HelpText(
+        'It searches the output the terminal keeps (the last 10,000 lines). '
+        'Text that the screen wrapped onto several lines is found as one '
+        'line. Full-screen programs such as vim or less have no scrollback of '
+        'their own, so there it finds only what is on the screen.',
+      ),
+      HelpText(
+        'Close it with the X or Back. What you type is not saved, logged or '
+        'sent anywhere: the search only reads the text already on your '
+        'device.',
+      ),
+    ],
+  ),
+  const HelpTopic(
     'keep-alive',
     'Keeping sessions alive',
     'The notification, and what ends a session',
@@ -725,6 +751,32 @@ final List<HelpTopic> _windowsHelpTopics = [
         'background. Text you copy is a normal Windows copy, so it can show '
         'up in the clipboard history (Windows key + V) if you use it. Nothing '
         'pasted or copied is logged.',
+      ),
+    ],
+  ),
+  const HelpTopic(
+    'search',
+    'Search the output',
+    'Ctrl+Shift+F finds text in the scrollback',
+    [
+      HelpText(
+        'Click the magnifier in the top bar or press Ctrl+Shift+F, and type. '
+        'Every place the text occurs in the output is highlighted and the '
+        'counter shows which one you are on. It starts at the newest. The '
+        'arrows go to the previous (older) and next (newer) match, and Enter '
+        'goes to the next one. Capital letters do not matter. Plain Ctrl+F '
+        'still goes to the shell (forward-char in most shells).',
+      ),
+      HelpText(
+        'It searches the output the terminal keeps (the last 10,000 lines). '
+        'Text that the window wrapped onto several lines is found as one '
+        'line. Full-screen programs such as vim or less have no scrollback of '
+        'their own, so there it finds only what is on the screen.',
+      ),
+      HelpText(
+        'Close it with the X or Esc. What you type is not saved, logged or '
+        'sent anywhere: the search only reads the text already on your '
+        'computer.',
       ),
     ],
   ),

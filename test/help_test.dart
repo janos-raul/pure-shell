@@ -80,6 +80,7 @@ void main() {
           'Direct and Composing input',
           'The command box',
           'Copy and paste',
+          'Search the output',
           'Keeping sessions alive',
           'Snippets (saved commands)',
           'Long-running jobs: tmux',
@@ -153,6 +154,7 @@ void main() {
       expect(text, contains('Hello'));
       expect(helpTopicById('snippets'), isNotNull);
       expect(_all(helpTopicById('snippets')!), contains('Ctrl+Shift+S'));
+      expect(_all(helpTopicById('search')!), contains('Ctrl+Shift+F'));
       expect(text, isNot(contains('18+')));
       expect(text, isNot(contains('Keystore')));
       expect(
@@ -221,6 +223,13 @@ void main() {
       final text = _all(helpTopics.firstWhere((t) => t.id == 'keep-alive'));
       expect(keepAliveInterval.inSeconds, 30);
       expect(text, contains('every ${keepAliveInterval.inSeconds} seconds'));
+    });
+
+    test('the search topic matches the app', () {
+      final text = _all(helpTopics.firstWhere((t) => t.id == 'search'));
+      expect(text, contains('magnifier'));
+      expect(text, contains('10,000 lines'));
+      expect(text, isNot(contains('Ctrl+Shift+F')), reason: 'Android');
     });
 
     test('pasted text: what the help says is what sanitizePaste does', () {

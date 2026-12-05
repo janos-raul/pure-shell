@@ -27,6 +27,11 @@ class SnippetsAction extends DesktopKeyAction {
   const SnippetsAction();
 }
 
+/// Open the scrollback search.
+class SearchAction extends DesktopKeyAction {
+  const SearchAction();
+}
+
 /// Font size: +1 / -1 step, or back to the default (0).
 class ZoomAction extends DesktopKeyAction {
   const ZoomAction(this.step);
@@ -53,6 +58,8 @@ final _zoomReset = {LogicalKeyboardKey.digit0, LogicalKeyboardKey.numpad0};
 ///
 /// - Ctrl+Shift+C copy, Ctrl+Shift+V and Shift+Insert paste;
 /// - Ctrl+Shift+S opens the snippet list;
+/// - Ctrl+Shift+F searches the scrollback (plain Ctrl+F is readline's
+///   forward-char and stays with the shell);
 /// - Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 font size;
 /// - AltGr characters typed as text.
 ///
@@ -71,6 +78,7 @@ DesktopKeyAction? desktopKeyAction(
     // xterm would send ^S (XOFF, freezes the terminal) for any Ctrl+S, so the
     // shifted one is free to use; plain Ctrl+S still reaches the shell.
     if (key == LogicalKeyboardKey.keyS) return const SnippetsAction();
+    if (key == LogicalKeyboardKey.keyF) return const SearchAction();
   }
   if (shift && !ctrl && !alt && key == LogicalKeyboardKey.insert) {
     return const PasteAction();

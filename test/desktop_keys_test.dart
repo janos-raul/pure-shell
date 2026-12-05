@@ -47,6 +47,18 @@ void main() {
     },
   );
 
+  test(
+    'Ctrl+Shift+F searches; plain Ctrl+F (forward-char) stays with the shell',
+    () {
+      expect(
+        act(LogicalKeyboardKey.keyF, ctrl: true, shift: true),
+        isA<SearchAction>(),
+      );
+      expect(act(LogicalKeyboardKey.keyF, ctrl: true), isNull);
+      expect(act(LogicalKeyboardKey.keyF, shift: true), isNull);
+    },
+  );
+
   test('plain Ctrl and Alt combinations go to the shell', () {
     for (final k in [
       LogicalKeyboardKey.keyA,

@@ -36,6 +36,7 @@ import 'direct_input.dart';
 import 'extra_keys.dart';
 import 'pinch_zoom.dart';
 import 'pty_resize.dart';
+import 'scrollback_search.dart';
 import 'snippet_runner.dart';
 import 'terminal_clipboard.dart';
 
@@ -84,6 +85,18 @@ class _TerminalScreenState extends State<TerminalScreen>
   final _focus = FocusNode();
   final _termController = TerminalController();
   final _termViewKey = GlobalKey<TerminalViewState>();
+  final _scroll = ScrollController();
+
+  // Scrollback search (top bar). The query is only ever in this field.
+  late final _search = ScrollbackSearch(
+    terminal: _terminal,
+    controller: _termController,
+    reveal: _revealMatch,
+  );
+  final _searchText = TextEditingController();
+  final _searchFocus = FocusNode();
+  var _searching = false;
+  Timer? _searchRefresh;
 
   /// Desktop IME composition in progress (shown at the cursor).
   String? _composing;
@@ -155,6 +168,7 @@ class _TerminalScreenState extends State<TerminalScreen>
       setState(() => _inputMode = mode);
       _syncInput();
     });
+    _terminal.addListener(_onTerminalChanged);
     _terminal.onOutput = _send;
     _terminal.onResize = (w, h, pw, ph) => _resizer.request(w, h);
     widget.settings.loadColors().then((colors) {
@@ -583,6 +597,8 @@ class _TerminalScreenState extends State<TerminalScreen>
         unawaited(_paste());
       case SnippetsAction():
         unawaited(_openSnippets());
+      case SearchAction():
+        _openSearch();
       case ZoomAction(:final step):
         _zoom(step);
       case TypeAction(:final text):
@@ -773,11 +789,136 @@ class _TerminalScreenState extends State<TerminalScreen>
     if (mounted) _focus.requestFocus();
   }
 
+  /// Scrolls so the match is in the middle of the view.
+  void _revealMatch(SearchMatch m) {
+    final view = _termViewKey.currentState;
+    if (view == null || !_scroll.hasClients) return;
+    final line = view.renderTerminal.lineHeight;
+    final pos = _scroll.position;
+    final target = m.startY * line - pos.viewportDimension / 2 + line / 2;
+    _scroll.jumpTo(target.clamp(pos.minScrollExtent, pos.maxScrollExtent));
+  }
+
+  void _openSearch() {
+    if (_searching) {
+      _searchFocus.requestFocus();
+      return;
+    }
+    _barTimer?.cancel(); // the landscape bar stays while searching
+    setState(() {
+      _searching = true;
+      _barVisible = true;
+    });
+    // The field takes the keyboard from the terminal (autofocus alone did not
+    // move it off the terminal's native input).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searching) _searchFocus.requestFocus();
+    });
+  }
+
+  void _closeSearch() {
+    if (!_searching) return;
+    _searchRefresh?.cancel();
+    _search.close();
+    _searchText.clear();
+    setState(() {
+      _searching = false;
+      _barVisible = false;
+    });
+    // The keyboard goes back to the terminal.
+    _focus.requestFocus();
+    if (!windowsStub && _inputMode == InputMode.direct) _direct?.attach();
+  }
+
+  /// New output while searching: look again, without moving the view.
+  void _onTerminalChanged() {
+    if (!_searching || _search.query.isEmpty) return;
+    _searchRefresh?.cancel();
+    _searchRefresh = Timer(const Duration(milliseconds: 400), () {
+      if (mounted && _searching) _search.refresh(scroll: false);
+    });
+  }
+
+  String get _searchCount {
+    if (_search.query.isEmpty) return '';
+    if (!_search.hasMatches) return 'No matches';
+    return '${_search.current + 1} of ${_search.matches.length}'
+        '${_search.capped ? '+' : ''}';
+  }
+
+  Widget _searchField() => Focus(
+    // Esc closes the search (a desktop habit; harmless on a phone).
+    onKeyEvent: (node, event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        _closeSearch();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    },
+    child: PrivateTextFormField(
+      key: const ValueKey('search-field'),
+      controller: _searchText,
+      focusNode: _searchFocus,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      decoration: const InputDecoration(
+        hintText: 'Search scrollback',
+        isDense: true,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+      ),
+      onChanged: _search.setQuery,
+      // Enter: the next (newer) match, and the keyboard stays.
+      onEditingComplete: () {
+        _search.next();
+        _searchFocus.requestFocus();
+      },
+    ),
+  );
+
+  /// Counter and the previous / next buttons.
+  List<Widget> _searchActions() => [
+    ListenableBuilder(
+      listenable: _search,
+      builder: (context, _) => Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            _searchCount,
+            key: const ValueKey('search-count'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ),
+    ),
+    IconButton(
+      key: const ValueKey('search-previous'),
+      icon: const Icon(Icons.keyboard_arrow_up),
+      tooltip: 'Previous (older) match',
+      onPressed: _search.previous,
+    ),
+    IconButton(
+      key: const ValueKey('search-next'),
+      icon: const Icon(Icons.keyboard_arrow_down),
+      tooltip: 'Next (newer) match',
+      onPressed: _search.next,
+    ),
+  ];
+
+  Widget _searchButton() => IconButton(
+    key: const ValueKey('search-button'),
+    icon: const Icon(Icons.search),
+    tooltip: 'Search',
+    onPressed: _openSearch,
+  );
+
   void _showBar() {
     _barTimer?.cancel();
     setState(() => _barVisible = true);
     _barTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) setState(() => _barVisible = false);
+      if (mounted && !_searching) setState(() => _barVisible = false);
     });
   }
 
@@ -829,6 +970,12 @@ class _TerminalScreenState extends State<TerminalScreen>
     unawaited(SessionKeeper.instance.closed(this));
     _direct?.dispose();
     _boxText.dispose();
+    _terminal.removeListener(_onTerminalChanged);
+    _searchRefresh?.cancel();
+    _search.dispose();
+    _searchText.dispose();
+    _searchFocus.dispose();
+    _scroll.dispose();
     _termController.dispose();
     _boxFocus.dispose();
     _barTimer?.cancel();
@@ -905,7 +1052,13 @@ class _TerminalScreenState extends State<TerminalScreen>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmDisconnect();
+        if (didPop) return;
+        // Back closes the search first.
+        if (_searching) {
+          _closeSearch();
+        } else {
+          _confirmDisconnect();
+        }
       },
       child: Scaffold(
         backgroundColor: terminalThemeFor(_colors).background,
@@ -914,10 +1067,22 @@ class _TerminalScreenState extends State<TerminalScreen>
         appBar: landscape
             ? null
             : AppBar(
-                title: Text(
-                  widget.host.label,
-                  style: _tag == null ? null : TextStyle(color: _tag!.color),
-                ),
+                leading: _searching
+                    ? IconButton(
+                        key: const ValueKey('search-close'),
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Close search',
+                        onPressed: _closeSearch,
+                      )
+                    : null,
+                title: _searching
+                    ? _searchField()
+                    : Text(
+                        widget.host.label,
+                        style: _tag == null
+                            ? null
+                            : TextStyle(color: _tag!.color),
+                      ),
                 backgroundColor: const Color(0xFF121212),
                 // The host colour as a stripe under the bar.
                 bottom: _tag == null
@@ -933,10 +1098,13 @@ class _TerminalScreenState extends State<TerminalScreen>
                           ),
                         ),
                       ),
-                actions: [
-                  if (widget.snippets != null) _snippetsButton(),
-                  _disconnectButton(),
-                ],
+                actions: _searching
+                    ? _searchActions()
+                    : [
+                        _searchButton(),
+                        if (widget.snippets != null) _snippetsButton(),
+                        _disconnectButton(),
+                      ],
               ),
         body: SafeArea(
           top: landscape,
@@ -966,6 +1134,7 @@ class _TerminalScreenState extends State<TerminalScreen>
                               _terminal,
                               viewKey: _termViewKey,
                               controller: _termController,
+                              scrollController: _scroll,
                               focusNode: _focus,
                               // Desktop: keys through xterm's key listener,
                               // text (IME, emoji, remote desktop) through
@@ -1034,24 +1203,35 @@ class _TerminalScreenState extends State<TerminalScreen>
                             child: SizedBox(
                               height: 44,
                               child: Row(
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.arrow_back),
-                                    tooltip: 'Back',
-                                    onPressed: _confirmDisconnect,
-                                  ),
-                                  Expanded(
-                                    child: Text(
-                                      widget.host.label,
-                                      style: _tag == null
-                                          ? null
-                                          : TextStyle(color: _tag!.color),
-                                    ),
-                                  ),
-                                  if (widget.snippets != null)
-                                    _snippetsButton(),
-                                  _disconnectButton(),
-                                ],
+                                children: _searching
+                                    ? [
+                                        IconButton(
+                                          icon: const Icon(Icons.close),
+                                          tooltip: 'Close search',
+                                          onPressed: _closeSearch,
+                                        ),
+                                        Expanded(child: _searchField()),
+                                        ..._searchActions(),
+                                      ]
+                                    : [
+                                        IconButton(
+                                          icon: const Icon(Icons.arrow_back),
+                                          tooltip: 'Back',
+                                          onPressed: _confirmDisconnect,
+                                        ),
+                                        Expanded(
+                                          child: Text(
+                                            widget.host.label,
+                                            style: _tag == null
+                                                ? null
+                                                : TextStyle(color: _tag!.color),
+                                          ),
+                                        ),
+                                        _searchButton(),
+                                        if (widget.snippets != null)
+                                          _snippetsButton(),
+                                        _disconnectButton(),
+                                      ],
                               ),
                             ),
                           ),
