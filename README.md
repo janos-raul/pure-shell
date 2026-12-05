@@ -33,15 +33,30 @@ Please keep the app installed and stay opted in for at least 14 days. Details:
 | Android | Google Play | Android 11 (API 30) or newer |
 | Windows | [Microsoft Store](https://apps.microsoft.com/detail/9N54CSB6MTNT) (MSIX package) | Windows 10 or 11 |
 
-**Keys on Android:** SSH keys are ECDSA P-256 keys generated inside the
-phone's Keystore, in StrongBox (a dedicated secure chip) when the phone has
-one, otherwise in the TEE. The private key never leaves the hardware, and each
+**Keys on Android:** by default SSH keys are ECDSA P-256 keys generated
+inside the phone's Keystore, in StrongBox (a dedicated secure chip) when the
+phone has one, otherwise in the TEE. The private key never leaves the hardware, and each
 use needs your fingerprint or screen lock.
 
 **Keys on Windows:** SSH keys are RSA keys held by Windows Hello. When the
 computer has a TPM, the key is created in it, and the app checks this with
 attestation. Each use asks for Windows Hello. Without Windows Hello the app
 falls back to software keys. If Windows Hello is reset, its keys are lost.
+
+**Choosing the key type (1.4 and later):** Create key > Advanced offers, on
+Android, ECDSA P-256, RSA 3072 (TEE only), RSA 2048 (for older servers) or a
+software Ed25519 key; on Windows, a software Ed25519 key instead of the Windows
+Hello key (Windows Hello makes RSA 2048 keys only). Automatic stays the
+default. A hardware type the device cannot keep in secure hardware is refused,
+never silently made weaker.
+
+**Connection encryption (1.4 and later):** the first key exchange offered is
+the post-quantum hybrid `mlkem768x25519-sha256` (ML-KEM-768 with X25519). It
+protects against "record now, decrypt later" attacks by a future quantum
+computer and is never weaker than X25519 alone. OpenSSH 10.0 and later use it
+by default; other servers fall back to curve25519. Servers that offer only
+outdated algorithms (SHA-1 key exchange, 1024-bit Diffie-Hellman) are not
+supported. The SSH library is [dartssh2](https://pub.dev/packages/dartssh2).
 
 On both platforms keys are not backed up and cannot be exported; see
 [Keys can be lost](#keys-can-be-lost). Windows details:
