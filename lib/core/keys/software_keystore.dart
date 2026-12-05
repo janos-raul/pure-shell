@@ -76,7 +76,7 @@ class SoftwareKeystore implements KeystoreApi {
       );
 
   @override
-  Future<GeneratedKey> generateKey(String alias) =>
+  Future<GeneratedKey> generateKey(String alias, {HardwareKeyType? type}) =>
       throw const KeystoreException(KeystoreErrorKind.unavailable);
 
   @override

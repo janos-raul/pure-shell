@@ -31,6 +31,27 @@ const allowSoftwareKeystore = bool.fromEnvironment(
 /// runtime option.
 const forceSoftwareKeys = bool.fromEnvironment('PURESHELL_FORCE_SOFTWARE_KEYS');
 
+/// What the user picks in the Create key dialog (Advanced).
+enum KeyChoice {
+  /// The strongest the device offers: ECDSA P-256 in StrongBox or TEE on
+  /// Android, Windows Hello RSA-2048 on Windows; a software Ed25519 key only
+  /// when there is no secure hardware.
+  automatic,
+
+  /// Android: ECDSA P-256 in secure hardware.
+  ecdsaP256,
+
+  /// Android: RSA 3072 in the TEE (StrongBox does not support it).
+  rsa3072,
+
+  /// RSA 2048 in secure hardware, for servers that want RSA. Android:
+  /// StrongBox first, then the TEE. Windows: the Hello key.
+  rsa2048,
+
+  /// Software Ed25519 key, its seed wrapped by a Keystore key.
+  ed25519,
+}
+
 /// Creating, using and deleting keys. Private key material stays in the
 /// Keystore; this class only ever sees public keys and signatures (and, for
 /// the software fallback, a seed for the duration of one signature).
@@ -90,10 +111,15 @@ class KeyService {
   /// Keystore tries StrongBox first, then the TEE); only when the Keystore
   /// itself reports SOFTWARE is the Ed25519 software key used instead.
   ///
+  /// [choice] other than automatic makes exactly that type: a hardware type
+  /// the device cannot keep in secure hardware is refused (noHardware), never
+  /// silently made weaker; ed25519 is always a software key.
+  ///
   /// Throws [KeystoreException] (noScreenLock if the phone has no screen lock).
   Future<SshKey> generate({
     required String name,
     String comment = defaultKeyComment,
+    KeyChoice choice = KeyChoice.automatic,
   }) async {
     final caps = await _keystore.capabilities();
     if (!caps.secureLockScreen) {
@@ -110,8 +136,20 @@ class KeyService {
       comment: comment.trim(),
     );
 
+    if (choice == KeyChoice.ed25519) return _generateSoftware(base);
+
+    final HardwareKeyType? type = switch (choice) {
+      KeyChoice.ecdsaP256 => HardwareKeyType.ec256,
+      KeyChoice.rsa3072 => HardwareKeyType.rsa3072,
+      KeyChoice.rsa2048 => HardwareKeyType.rsa2048,
+      _ => null,
+    };
+    if (type != null && (softwareOnly || !caps.hardwareKeys)) {
+      throw const KeystoreException(KeystoreErrorKind.noHardware);
+    }
+
     if (!softwareOnly && caps.hardwareKeys) {
-      final generated = await _keystore.generateKey(base.signAlias);
+      final generated = await _keystore.generateKey(base.signAlias, type: type);
       if (generated.level != SecurityLevel.software ||
           keepSoftwareKeystoreKeys) {
         final key = SshKey(
@@ -126,8 +164,11 @@ class KeyService {
         await _repo.upsert(key);
         return key;
       }
-      // No secure hardware: throw the software-backed EC key away.
+      // No secure hardware: throw the software-backed key away.
       await _keystore.deleteKey(base.signAlias);
+      if (type != null) {
+        throw const KeystoreException(KeystoreErrorKind.noHardware);
+      }
     }
     return _generateSoftware(base);
   }
@@ -181,11 +222,9 @@ class KeyService {
         title: title,
         subtitle: subtitle,
       );
-      // Android: DER ECDSA. Windows Hello: raw RSASSA-PKCS1-v1_5/SHA-256
-      // (Windows hashes the data itself).
-      return key.kind == KeyKind.helloRsa
-          ? rsaSha256SignatureBlob(sig)
-          : sshSignatureFromDer(sig);
+      // EC: DER ECDSA. RSA (Windows Hello or the Android Keystore): raw
+      // RSASSA-PKCS1-v1_5/SHA-256.
+      return key.isRsa ? rsaSha256SignatureBlob(sig) : sshSignatureFromDer(sig);
     }
     final w = key.wrapped!;
     // The platform channel hands back a read-only view; keep our own copy so

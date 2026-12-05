@@ -11,6 +11,8 @@ import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
 import 'package:pureshell/core/keys/keystore_api.dart';
+import 'package:pureshell/core/keys/ssh_key.dart' show KeyKind;
+import 'package:pureshell/core/keys/ssh_rsa_encoding.dart';
 
 Uint8List _derInt(BigInt v) {
   var bytes = <int>[];
@@ -24,8 +26,11 @@ Uint8List _derInt(BigInt v) {
   return Uint8List.fromList([0x02, bytes.length, ...bytes]);
 }
 
-/// A Keystore stand-in with real P-256 keys in memory, so signatures can be
-/// verified end to end. (The real one never lets keys out.)
+/// A Keystore stand-in with real P-256 and RSA keys in memory, so signatures
+/// can be verified end to end. (The real one never lets keys out.) RSA keys
+/// are always 2048 bits here (3072 takes too long in pure Dart); [types]
+/// records which type was asked for.
+
 class FakeKeystore implements KeystoreApi {
   bool secureLock = true;
   SecurityLevel level = SecurityLevel.tee;
@@ -37,6 +42,8 @@ class FakeKeystore implements KeystoreApi {
   final liveLevels = <String, SecurityLevel>{};
   final _createdLevels = <String, SecurityLevel>{};
   final ec = <String, ECPrivateKey>{};
+  final rsa = <String, RSAPrivateKey>{};
+  final types = <String, HardwareKeyType?>{};
   final points = <String, Uint8List>{};
   final wrapKeys = <String>{};
   final calls = <String>[];
@@ -51,8 +58,31 @@ class FakeKeystore implements KeystoreApi {
   );
 
   @override
-  Future<GeneratedKey> generateKey(String alias) async {
+  Future<GeneratedKey> generateKey(
+    String alias, {
+    HardwareKeyType? type,
+  }) async {
     calls.add('generateKey');
+    types[alias] = type;
+    if (type == HardwareKeyType.rsa2048 || type == HardwareKeyType.rsa3072) {
+      final rsaGen = RSAKeyGenerator()
+        ..init(
+          ParametersWithRandom(
+            RSAKeyGeneratorParameters(BigInt.from(65537), 2048, 64),
+            _rnd,
+          ),
+        );
+      final rsaPair = rsaGen.generateKeyPair();
+      final priv = rsaPair.privateKey;
+      final pub = rsaPair.publicKey;
+      rsa[alias] = priv;
+      _createdLevels[alias] = level;
+      return GeneratedKey(
+        level: level,
+        kind: KeyKind.hardwareRsa,
+        publicPoint: rsaPublicKeyBlob(e: pub.publicExponent!, n: pub.modulus!),
+      );
+    }
     final gen = ECKeyGenerator()
       ..init(
         ParametersWithRandom(
@@ -82,6 +112,11 @@ class FakeKeystore implements KeystoreApi {
       throw const KeystoreException(KeystoreErrorKind.cancelled);
     }
     if (failSign) throw const KeystoreException(KeystoreErrorKind.lockout);
+    if (rsa.containsKey(alias)) {
+      final rsaSigner = RSASigner(SHA256Digest(), '0609608648016503040201')
+        ..init(true, PrivateKeyParameter<RSAPrivateKey>(rsa[alias]!));
+      return rsaSigner.generateSignature(data).bytes;
+    }
     final signer = ECDSASigner(SHA256Digest())
       ..init(true, ParametersWithRandom(PrivateKeyParameter(ec[alias]!), _rnd));
     final sig = signer.generateSignature(data) as ECSignature;
@@ -125,15 +160,22 @@ class FakeKeystore implements KeystoreApi {
   @override
   Future<void> deleteKey(String alias) async {
     ec.remove(alias);
+    rsa.remove(alias);
     wrapKeys.remove(alias);
   }
 
   @override
-  Future<List<String>> listKeys() async => [...ec.keys, ...wrapKeys];
+  Future<List<String>> listKeys() async => [
+    ...ec.keys,
+    ...rsa.keys,
+    ...wrapKeys,
+  ];
 
   @override
   Future<SecurityLevel> securityLevel(String alias) async {
-    if (!ec.containsKey(alias) && !wrapKeys.contains(alias)) {
+    if (!ec.containsKey(alias) &&
+        !rsa.containsKey(alias) &&
+        !wrapKeys.contains(alias)) {
       throw const KeystoreException(KeystoreErrorKind.failed);
     }
     return liveLevels[alias] ?? _createdLevels[alias] ?? level;

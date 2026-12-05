@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import '../platform_support.dart';
 import 'ssh_key.dart' show KeyKind;
+import 'ssh_rsa_encoding.dart' show rsaBigIntFromBytes, rsaPublicKeyBlob;
 
 /// Where a key actually lives, as reported by the Android Keystore.
 enum SecurityLevel {
@@ -52,6 +53,9 @@ enum KeystoreErrorKind {
   keyInvalid,
   busy,
   exists,
+
+  /// The chosen key type cannot be made in secure hardware here.
+  noHardware,
   failed,
 }
 
@@ -69,6 +73,7 @@ class KeystoreException implements Exception {
         'key_invalid' => KeystoreErrorKind.keyInvalid,
         'busy' => KeystoreErrorKind.busy,
         'exists' => KeystoreErrorKind.exists,
+        'no_hardware' => KeystoreErrorKind.noHardware,
         _ => KeystoreErrorKind.failed,
       });
 
@@ -85,6 +90,11 @@ class KeystoreException implements Exception {
       'This key is no longer usable. Delete it and create a new one.',
     KeystoreErrorKind.busy => 'Another prompt is already showing.',
     KeystoreErrorKind.exists => 'A key with this name already exists.',
+    KeystoreErrorKind.noHardware =>
+      windowsStub
+          ? 'This key type is not available here. Use Automatic.'
+          : 'This phone cannot keep this key type in secure hardware. Use '
+                'Automatic or Ed25519.',
     KeystoreErrorKind.failed =>
       windowsStub
           ? 'The key operation failed. Your key is probably not lost: it is '
@@ -132,6 +142,19 @@ class KeystoreCapabilities {
   final int sdkInt;
 }
 
+/// Key types the platform keystore can make in secure hardware. Null (the
+/// default) means the platform's own best choice: ECDSA P-256 on Android,
+/// RSA-2048 on Windows Hello.
+enum HardwareKeyType {
+  ec256,
+
+  /// Android: StrongBox first, then the TEE. Windows Hello: the only size.
+  rsa2048,
+
+  /// Android only, TEE only (StrongBox refuses it).
+  rsa3072,
+}
+
 class GeneratedKey {
   const GeneratedKey({
     required this.level,
@@ -141,8 +164,8 @@ class GeneratedKey {
 
   final SecurityLevel level;
 
-  /// Android: uncompressed P-256 point, 0x04 || X || Y (65 bytes).
-  /// Windows Hello: the SSH `ssh-rsa` public key blob.
+  /// Android EC: uncompressed P-256 point, 0x04 || X || Y (65 bytes).
+  /// RSA (Android or Windows Hello): the SSH `ssh-rsa` public key blob.
   final Uint8List publicPoint;
 
   final KeyKind kind;
@@ -153,15 +176,18 @@ class GeneratedKey {
 abstract class KeystoreApi {
   Future<KeystoreCapabilities> capabilities();
 
-  /// EC P-256 signing key, user authentication required for every use.
-  Future<GeneratedKey> generateKey(String alias);
+  /// Signing key in secure hardware, user authentication required for every
+  /// use. [type] null = the platform's best choice (see [HardwareKeyType]).
+  /// Throws [KeystoreException] (noHardware) for a type it cannot make.
+  Future<GeneratedKey> generateKey(String alias, {HardwareKeyType? type});
 
   Future<SecurityLevel> securityLevel(String alias);
 
   Future<Uint8List> publicKey(String alias);
 
-  /// Signs [data] (SHA-256 with ECDSA) after the user authenticates. Returns
-  /// the DER-encoded signature. Throws [KeystoreException] (kind cancelled if
+  /// Signs [data] (SHA-256 with ECDSA or RSASSA-PKCS1-v1_5, by the key's own
+  /// type) after the user authenticates. Returns the DER-encoded ECDSA
+  /// signature, or the raw RSA signature. Throws [KeystoreException] (kind cancelled if
   /// the user dismissed the prompt).
   Future<Uint8List> sign(
     String alias,
@@ -232,12 +258,27 @@ class PlatformKeystore implements KeystoreApi {
   }
 
   @override
-  Future<GeneratedKey> generateKey(String alias) async {
+  Future<GeneratedKey> generateKey(
+    String alias, {
+    HardwareKeyType? type,
+  }) async {
     final m = await _call<Map<Object?, Object?>>('generateKey', {
       'alias': alias,
+      'type': (type ?? HardwareKeyType.ec256).name,
     });
+    final level = SecurityLevel.parse(m?['securityLevel'] as String?);
+    if (type == HardwareKeyType.rsa2048 || type == HardwareKeyType.rsa3072) {
+      return GeneratedKey(
+        level: level,
+        kind: KeyKind.hardwareRsa,
+        publicPoint: rsaPublicKeyBlob(
+          e: rsaBigIntFromBytes(m!['exponent'] as Uint8List),
+          n: rsaBigIntFromBytes(m['modulus'] as Uint8List),
+        ),
+      );
+    }
     return GeneratedKey(
-      level: SecurityLevel.parse(m?['securityLevel'] as String?),
+      level: level,
       publicPoint: m?['publicKey'] as Uint8List,
     );
   }

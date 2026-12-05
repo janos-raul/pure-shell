@@ -13,6 +13,13 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pinenacl/ed25519.dart' as nacl;
+import 'package:pointycastle/export.dart'
+    show
+        PublicKeyParameter,
+        RSAPublicKey,
+        RSASignature,
+        RSASigner,
+        SHA256Digest;
 import 'package:pureshell/core/keys/key_repository.dart';
 import 'package:pureshell/core/keys/key_service.dart';
 import 'package:pureshell/core/keys/keystore_api.dart';
@@ -77,6 +84,87 @@ void main() {
     expect(
       const KeystoreException(KeystoreErrorKind.noScreenLock).message,
       'Set a screen lock to create keys.',
+    );
+  });
+
+  group('key choices (Advanced)', () {
+    test('automatic asks the platform for its own best type', () async {
+      final key = await service.generate(name: 'a');
+      expect(key.kind, KeyKind.hardwareEcdsa);
+      expect(keystore.types[key.signAlias], isNull);
+    });
+
+    test('ECDSA P-256 is asked for explicitly', () async {
+      final key = await service.generate(
+        name: 'e',
+        choice: KeyChoice.ecdsaP256,
+      );
+      expect(key.kind, KeyKind.hardwareEcdsa);
+      expect(keystore.types[key.signAlias], HardwareKeyType.ec256);
+    });
+
+    test('RSA 2048 in hardware: ssh-rsa, signs rsa-sha2-256', () async {
+      final key = await service.generate(name: 'r', choice: KeyChoice.rsa2048);
+      expect(keystore.types[key.signAlias], HardwareKeyType.rsa2048);
+      expect(key.kind, KeyKind.hardwareRsa);
+      expect(key.isRsa, isTrue);
+      expect(key.isSoftware, isFalse);
+      expect(key.level, SecurityLevel.tee);
+      expect(key.sshType, 'ssh-rsa');
+      expect(key.authAlgorithm, 'rsa-sha2-256');
+      expect(key.authorizedKeysLine, startsWith('ssh-rsa AAAA'));
+      expect(key.fingerprint, startsWith('SHA256:'));
+
+      final data = Uint8List.fromList(utf8.encode('to be signed'));
+      final blob = await service.sign(key, data);
+      final bd = ByteData.sublistView(blob);
+      final nameLen = bd.getUint32(0);
+      expect(utf8.decode(blob.sublist(4, 4 + nameLen)), 'rsa-sha2-256');
+      final sigLen = bd.getUint32(4 + nameLen);
+      final sig = blob.sublist(8 + nameLen, 8 + nameLen + sigLen);
+      final priv = keystore.rsa[key.signAlias]!;
+      final verifier = RSASigner(SHA256Digest(), '0609608648016503040201')
+        ..init(
+          false,
+          PublicKeyParameter<RSAPublicKey>(
+            RSAPublicKey(priv.modulus!, BigInt.from(65537)),
+          ),
+        );
+      expect(verifier.verifySignature(data, RSASignature(sig)), isTrue);
+    });
+
+    test('RSA 3072 is asked for as 3072', () async {
+      final key = await service.generate(name: 'r3', choice: KeyChoice.rsa3072);
+      expect(keystore.types[key.signAlias], HardwareKeyType.rsa3072);
+      expect(key.kind, KeyKind.hardwareRsa);
+    });
+
+    test('Ed25519 is a software key even when hardware exists', () async {
+      final key = await service.generate(name: 'ed', choice: KeyChoice.ed25519);
+      expect(key.kind, KeyKind.softwareEd25519);
+      expect(key.level, SecurityLevel.software);
+      expect(keystore.calls, isNot(contains('generateKey')));
+      expect(keystore.wrapKeys, contains(key.wrapAlias));
+    });
+
+    test(
+      'a hardware type the phone cannot keep in hardware is refused',
+      () async {
+        keystore.level = SecurityLevel.software;
+        await expectLater(
+          service.generate(name: 'x', choice: KeyChoice.rsa3072),
+          throwsA(
+            isA<KeystoreException>().having(
+              (e) => e.kind,
+              'kind',
+              KeystoreErrorKind.noHardware,
+            ),
+          ),
+        );
+        // Nothing is left behind, and no weaker key was made instead.
+        expect(await service.list(), isEmpty);
+        expect(keystore.rsa, isEmpty);
+      },
     );
   });
 

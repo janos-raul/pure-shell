@@ -27,6 +27,11 @@ enum KeyKind {
   /// present), Windows Hello for every use. [SshKey.publicKey] holds the SSH
   /// `ssh-rsa` blob. Signs with rsa-sha2-256.
   helloRsa,
+
+  /// RSA key inside the Android Keystore (2048 or 3072 bits). Never leaves
+  /// it. [SshKey.publicKey] holds the SSH `ssh-rsa` blob. Signs with
+  /// rsa-sha2-256.
+  hardwareRsa,
 }
 
 class WrappedSeed {
@@ -77,6 +82,9 @@ class SshKey {
 
   bool get isSoftware => kind == KeyKind.softwareEd25519;
 
+  /// RSA key (Windows Hello or the Android Keystore): signs rsa-sha2-256.
+  bool get isRsa => kind == KeyKind.helloRsa || kind == KeyKind.hardwareRsa;
+
   /// Keystore alias of the signing key (hardware) ...
   String get signAlias => 'pureshell_$id';
 
@@ -90,18 +98,17 @@ class SshKey {
   String get sshType => switch (kind) {
     KeyKind.softwareEd25519 => ed25519Type,
     KeyKind.hardwareEcdsa => ec.ecdsaP256Type,
-    KeyKind.helloRsa => rsaKeyType,
+    KeyKind.helloRsa || KeyKind.hardwareRsa => rsaKeyType,
   };
 
   /// The publickey userauth / signature algorithm (differs from [sshType]
   /// only for RSA: never SHA-1 "ssh-rsa").
-  String get authAlgorithm =>
-      kind == KeyKind.helloRsa ? rsaSha256Algorithm : sshType;
+  String get authAlgorithm => isRsa ? rsaSha256Algorithm : sshType;
 
   Uint8List get publicKeyBlob => switch (kind) {
     KeyKind.softwareEd25519 => ed25519PublicKeyBlob(publicKey),
     KeyKind.hardwareEcdsa => ec.ecdsaP256PublicKeyBlob(publicKey),
-    KeyKind.helloRsa => publicKey,
+    KeyKind.helloRsa || KeyKind.hardwareRsa => publicKey,
   };
 
   String get authorizedKeysLine => switch (kind) {
@@ -110,13 +117,14 @@ class SshKey {
       comment: comment,
     ),
     KeyKind.hardwareEcdsa => ec.authorizedKeysLine(publicKey, comment: comment),
-    KeyKind.helloRsa => rsaAuthorizedKeysLine(publicKey, comment: comment),
+    KeyKind.helloRsa ||
+    KeyKind.hardwareRsa => rsaAuthorizedKeysLine(publicKey, comment: comment),
   };
 
   String get fingerprint => switch (kind) {
     KeyKind.softwareEd25519 => ed25519Fingerprint(publicKey),
     KeyKind.hardwareEcdsa => ec.publicKeyFingerprint(publicKey),
-    KeyKind.helloRsa => rsaFingerprint(publicKey),
+    KeyKind.helloRsa || KeyKind.hardwareRsa => rsaFingerprint(publicKey),
   };
 
   SshKey copyWith({String? name, String? comment}) => SshKey(

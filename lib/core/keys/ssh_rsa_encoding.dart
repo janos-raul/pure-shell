@@ -33,6 +33,9 @@ BigInt _unsigned(Uint8List bytes) {
   return v;
 }
 
+/// Big-endian unsigned bytes as a number (modulus, exponent).
+BigInt rsaBigIntFromBytes(Uint8List bytes) => _unsigned(bytes);
+
 /// The SSH `ssh-rsa` public key blob from a CNG BCRYPT_RSAPUBLIC_BLOB
 /// (BCRYPT_RSAKEY_BLOB header: Magic, BitLength, cbPublicExp, cbModulus,
 /// cbPrime1, cbPrime2, all little-endian; then exponent and modulus,

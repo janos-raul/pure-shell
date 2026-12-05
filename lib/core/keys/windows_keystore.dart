@@ -93,7 +93,14 @@ class WindowsKeystore implements KeystoreApi {
   }
 
   @override
-  Future<GeneratedKey> generateKey(String alias) async {
+  Future<GeneratedKey> generateKey(
+    String alias, {
+    HardwareKeyType? type,
+  }) async {
+    // Windows Hello makes RSA-2048 only.
+    if (type != null && type != HardwareKeyType.rsa2048) {
+      throw const KeystoreException(KeystoreErrorKind.noHardware);
+    }
     final m = await _call<Map<Object?, Object?>>('create', {
       'alias': alias,
     }, true);
