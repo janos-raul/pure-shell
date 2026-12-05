@@ -104,6 +104,94 @@ const _encryptionTopic = HelpTopic(
   ],
 );
 
+/// Android: the key types of the Create key dialog (Advanced). Facts checked
+/// on a Motorola edge 50 neo (Android 16): ECDSA P-256 and RSA 2048 reach
+/// StrongBox, RSA 3072 only the TEE; Ed25519 is not available in hardware.
+const _keyTypesAndroid = HelpTopic(
+  'key-types',
+  'Key types: which one to choose',
+  'Automatic is right for most people; when to pick another',
+  [
+    HelpText(
+      'When you create a key, **Automatic** is selected. Leave it there unless '
+      'a server or service tells you it needs a different kind of key. The '
+      'other types are under **Advanced** in the Create key dialog.',
+    ),
+    HelpHeading('Automatic (recommended)'),
+    HelpText(
+      'The strongest your phone offers: an ECDSA P-256 key made inside the '
+      'secure hardware. If your phone has StrongBox the key lives there, '
+      'otherwise in the TEE. Many phones only have the TEE. That is normal and '
+      'still hardware protection (see "StrongBox, TEE, software").',
+    ),
+    HelpHeading('ECDSA P-256'),
+    HelpText(
+      'The same key as Automatic, chosen on purpose. Small, fast and '
+      'supported by current servers.',
+    ),
+    HelpHeading('RSA 3072 and RSA 2048'),
+    HelpText(
+      'Only if a server or service needs an RSA key, which some older ones '
+      'do. These are hardware keys too: made inside the secure hardware and '
+      'never exported. **RSA 3072** is kept in the TEE, because StrongBox '
+      'cannot hold that size. **RSA 2048** goes into StrongBox when your phone '
+      'has it, otherwise the TEE. Creating an RSA key can take several '
+      'seconds. RSA 3072 and P-256 give about the same strength; RSA 2048 is '
+      'a little lower but still widely accepted.',
+    ),
+    HelpHeading('Ed25519 (software key)'),
+    HelpText(
+      'Only if a service accepts nothing else. Pure-Shell cannot keep an '
+      'Ed25519 key in secure hardware, so this is a software key: it is '
+      'protected by the Keystore and your fingerprint or screen lock, but not '
+      'by secure hardware, and it exists in the phone\'s memory for a moment '
+      'while you connect. It is labelled **Software**. Keep a second key or a '
+      'password as a spare.',
+    ),
+    HelpHeading('Good to know'),
+    HelpText(
+      'If you pick a hardware type your phone cannot keep in secure hardware, '
+      'you get a message instead of a weaker key. A key\'s type cannot be '
+      'changed later: create a new key, add its public key to the server, and '
+      'delete the old key when you no longer need it.',
+    ),
+  ],
+);
+
+/// Windows: Windows Hello makes RSA-2048 only, so there are two choices.
+const _keyTypesWindows = HelpTopic(
+  'key-types',
+  'Key types: which one to choose',
+  'Automatic is right for most people; when to pick another',
+  [
+    HelpText(
+      'When you create a key, **Automatic** is selected. Leave it there unless '
+      'a service tells you it needs a different kind of key. The other choice '
+      'is under **Advanced** in the Create key dialog.',
+    ),
+    HelpHeading('Automatic (recommended)'),
+    HelpText(
+      'A Windows Hello key, RSA 2048, made by Windows in the TPM where your '
+      'computer has one. Every use asks for Windows Hello and the key cannot '
+      'be exported (see "TPM + Hello, Hello, software").',
+    ),
+    HelpHeading('Ed25519 (software key)'),
+    HelpText(
+      'Only if a service accepts nothing else. A software key made by '
+      'Pure-Shell and kept encrypted for your Windows account (Windows data '
+      'protection), not in the TPM. Using it asks for no confirmation. It is '
+      'labelled **Software**. Keep a second key or a password as a spare.',
+    ),
+    HelpHeading('Why not more types?'),
+    HelpText(
+      'Windows Hello makes RSA 2048 keys only, so other hardware key types '
+      'are not offered on Windows. A key\'s type cannot be changed later: '
+      'create a new key, add its public key to the server, and delete the old '
+      'key when you no longer need it.',
+    ),
+  ],
+);
+
 /// The help for the platform the app runs on.
 List<HelpTopic> get helpTopics =>
     windowsStub ? _windowsHelpTopics : _androidHelpTopics;
@@ -462,6 +550,7 @@ final List<HelpTopic> _androidHelpTopics = [
       ),
     ],
   ),
+  _keyTypesAndroid,
   _encryptionTopic,
   const HelpTopic(
     'keys-lost',
@@ -782,6 +871,7 @@ final List<HelpTopic> _windowsHelpTopics = [
       ),
     ],
   ),
+  _keyTypesWindows,
   _encryptionTopic,
   const HelpTopic(
     'keys-lost',

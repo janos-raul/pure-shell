@@ -85,6 +85,7 @@ void main() {
           'Long-running jobs: tmux',
           'Try the test server (Sandbox)',
           'StrongBox, TEE, software',
+          'Key types: which one to choose',
           'How the connection is encrypted',
           'Keys can be lost',
         ],
@@ -112,6 +113,25 @@ void main() {
             .single
             .command,
         sandboxHostFingerprint,
+      );
+    });
+
+    test('the key types topic names the choices of the Create key dialog', () {
+      final text = _all(helpTopicById('key-types')!);
+      for (final label in [
+        'Advanced',
+        'Automatic',
+        'ECDSA P-256',
+        'RSA 3072',
+        'RSA 2048',
+        'Ed25519',
+        'StrongBox, TEE, software', // the topic it points to exists
+      ]) {
+        expect(text, contains(label), reason: label);
+      }
+      expect(
+        helpTopics.map((t) => t.title),
+        contains('StrongBox, TEE, software'),
       );
     });
 
