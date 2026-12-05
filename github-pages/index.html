@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pure-Shell | A private, open-source SSH client for Android and Windows</title>
-  <meta name="description" content="Pure-Shell is a private, open-source SSH client for Android and Windows with hardware-backed keys, strict host key checking and no tracking.">
+  <meta name="description" content="Pure-Shell is a private, open-source SSH client for Android and Windows with hardware-backed keys, post-quantum key exchange, strict host key checking and no tracking.">
   <meta name="color-scheme" content="dark light">
   <meta property="og:title" content="Pure-Shell | A private, open-source SSH client for Android and Windows">
   <meta property="og:description" content="Hardware-backed keys, strict host key checking, no tracking. Open source under the GPL.">
@@ -69,11 +69,12 @@
             <h3>Hardware-backed keys</h3>
             <p>On Android, keys are made inside your phone's secure hardware (StrongBox or TEE) where it exists, and every use asks for your fingerprint or screen lock. A phone without secure hardware gets a clearly labelled software key.</p>
             <p>On Windows, keys are Windows Hello keys, created in the computer's TPM where it has one, and every use asks for Windows Hello. Without Windows Hello, the app uses a software Ed25519 key instead.</p>
-            <p>Either way, keys can't be exported.</p>
+            <p>Either way, keys can't be exported. From version 1.4 you can pick the key type under Advanced: on Android ECDSA P-256, RSA 3072, RSA 2048 or a software Ed25519 key; on Windows a software Ed25519 key instead of the Windows Hello key. Automatic stays the default.</p>
           </div>
           <div class="card">
-            <h3>Strict host keys</h3>
+            <h3>Strict host keys, post-quantum key exchange</h3>
             <p>Trust on first use, with SHA-256 fingerprints and the exact command to check them on your server. A changed server key is a hard block: nothing is sent, and there is no "connect anyway" button.</p>
+            <p>From version 1.4, Pure-Shell offers the hybrid <code>mlkem768x25519-sha256</code> key exchange first: ML-KEM-768 together with X25519. It guards against &ldquo;record now, decrypt later&rdquo;: traffic captured today can't be opened by a future quantum computer, and the connection is never weaker than with X25519 alone. OpenSSH 10.0 and later use it by default; other servers fall back to curve25519. Nothing to set up.</p>
           </div>
           <div class="card">
             <h3>No tracking</h3>
