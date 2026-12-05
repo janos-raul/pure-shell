@@ -12,6 +12,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:dartssh2/dartssh2.dart' show SSHAlgorithms;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pureshell/core/hosts/host.dart';
@@ -84,6 +85,7 @@ void main() {
           'Long-running jobs: tmux',
           'Try the test server (Sandbox)',
           'StrongBox, TEE, software',
+          'How the connection is encrypted',
           'Keys can be lost',
         ],
       );
@@ -111,6 +113,14 @@ void main() {
             .command,
         sandboxHostFingerprint,
       );
+    });
+
+    test('the encryption topic names the real default key exchange', () {
+      final topic = helpTopicById('encryption')!;
+      final text = _all(topic);
+      // The first method dartssh2 offers by default is the one the help names.
+      expect(text, contains('**${const SSHAlgorithms().kex.first.name}**'));
+      expect(const SSHAlgorithms().kex.first.name, 'mlkem768x25519-sha256');
     });
 
     test('the Windows help has the Sandbox topic too, same fingerprint', () {

@@ -64,6 +64,46 @@ const helpFirstConnect = 'first-connect';
 const sandboxHostFingerprint =
     'SHA256:w7eazsZJSDUIJe9Uc4ZHQwObHy35liw5+RuOfbbCIWs';
 
+/// The same text on both platforms: it describes the SSH library, not the
+/// platform. Backed by dartssh2 4.3.0 (default key exchange list, checked
+/// against a live OpenSSH 10.2 server on 2026-12-05).
+const _encryptionTopic = HelpTopic(
+  'encryption',
+  'How the connection is encrypted',
+  'Post-quantum key exchange, and what it protects',
+  [
+    HelpText(
+      'Every session is encrypted with SSH. When Pure-Shell connects it '
+      'offers the server a list of key exchange methods, the step where the '
+      'two sides agree on the secret that protects the session. The first '
+      'choice is a post-quantum hybrid, **mlkem768x25519-sha256**: ML-KEM-768 '
+      '(the NIST post-quantum standard) combined with X25519.',
+    ),
+    HelpHeading('Why it matters'),
+    HelpText(
+      'Someone could record encrypted traffic today and try to break it '
+      'years from now with a quantum computer. A hybrid exchange keeps the '
+      'session safe against that, and is still as strong as X25519 alone if '
+      'a flaw were ever found in the newer part.',
+    ),
+    HelpHeading('When it is used'),
+    HelpText(
+      'It is used when the server supports it, which OpenSSH does by default '
+      'from version 10.0. Older servers do not, so the connection falls back '
+      'automatically to the next method on the list (curve25519 first). '
+      'Nothing to set up and no difference in how you connect. Pure-Shell '
+      'does not show which method a session ended up using.',
+    ),
+    HelpHeading('What it does not change'),
+    HelpText(
+      'Your keys and the host key check work as before. Very old servers '
+      'that only offer outdated algorithms (SHA-1 key exchange, 1024-bit '
+      'Diffie-Hellman) cannot connect, because Pure-Shell does not offer '
+      'them.',
+    ),
+  ],
+);
+
 /// The help for the platform the app runs on.
 List<HelpTopic> get helpTopics =>
     windowsStub ? _windowsHelpTopics : _androidHelpTopics;
@@ -422,6 +462,7 @@ final List<HelpTopic> _androidHelpTopics = [
       ),
     ],
   ),
+  _encryptionTopic,
   const HelpTopic(
     'keys-lost',
     'Keys can be lost',
@@ -741,6 +782,7 @@ final List<HelpTopic> _windowsHelpTopics = [
       ),
     ],
   ),
+  _encryptionTopic,
   const HelpTopic(
     'keys-lost',
     'Keys can be lost',
