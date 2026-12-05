@@ -20,6 +20,7 @@ import '../../core/keys/key_service.dart';
 import '../../core/snippets/snippet_repository.dart';
 import '../../core/lock/app_lock_controller.dart';
 import '../about_screen.dart';
+import '../host_colors.dart';
 import '../help/help_screen.dart';
 import '../keys/keys_screen.dart';
 import '../snippets/snippets_screen.dart';
@@ -202,34 +203,49 @@ class _HostListScreenState extends State<HostListScreen> {
               itemBuilder: (context, i) {
                 final h = hosts[i];
                 final byKey = h.authMethod == AuthMethod.key;
-                return ListTile(
-                  leading: Tooltip(
-                    message: byKey ? 'Key login' : 'Password login',
-                    // A matching pair, same size and weight.
-                    child: Icon(
-                      byKey ? Icons.vpn_key_outlined : Icons.lock_outline,
-                      color: accentAmber,
-                      semanticLabel: byKey ? 'Key login' : 'Password login',
+                final tag = hostColorOf(h.colorTag);
+                // The colour is a solid bar on the left edge and a tint that
+                // fades out a little past the middle of the row. Hosts with
+                // none keep the same (invisible) bar so the rows line up.
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: tag == null ? null : hostRowGradient(tag.color),
+                    border: Border(
+                      left: BorderSide(
+                        color: tag?.color ?? Colors.transparent,
+                        width: hostBarWidth,
+                      ),
                     ),
                   ),
-                  // Proportional (the app font); only the address is mono.
-                  title: Text(h.label),
-                  subtitle: Text(
-                    '${h.username}@${h.hostname}${h.port == 22 ? '' : ':${h.port}'}',
-                    style: monoStyle,
-                  ),
-                  onTap: () => _connect(h),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (v) => v == 'edit' ? _edit(h) : _delete(h),
-                    itemBuilder: (_) => [
-                      _menuItem('edit', 'Edit', Icons.edit_outlined),
-                      _menuItem(
-                        'delete',
-                        'Delete',
-                        Icons.delete_outline,
-                        destructive: true,
+                  child: ListTile(
+                    leading: Tooltip(
+                      message: byKey ? 'Key login' : 'Password login',
+                      // A matching pair, same size and weight.
+                      child: Icon(
+                        byKey ? Icons.vpn_key_outlined : Icons.lock_outline,
+                        color: accentAmber,
+                        semanticLabel: byKey ? 'Key login' : 'Password login',
                       ),
-                    ],
+                    ),
+                    // Proportional (the app font); only the address is mono.
+                    title: Text(h.label),
+                    subtitle: Text(
+                      '${h.username}@${h.hostname}${h.port == 22 ? '' : ':${h.port}'}',
+                      style: monoStyle,
+                    ),
+                    onTap: () => _connect(h),
+                    trailing: PopupMenuButton<String>(
+                      onSelected: (v) => v == 'edit' ? _edit(h) : _delete(h),
+                      itemBuilder: (_) => [
+                        _menuItem('edit', 'Edit', Icons.edit_outlined),
+                        _menuItem(
+                          'delete',
+                          'Delete',
+                          Icons.delete_outline,
+                          destructive: true,
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },

@@ -21,6 +21,7 @@ import 'package:pureshell/core/lock/app_lock_settings.dart';
 import 'package:pureshell/core/ssh/ssh_connection.dart';
 import 'package:pureshell/core/storage/secure_store.dart';
 import 'package:pureshell/core/storage/terminal_settings.dart';
+import 'package:pureshell/ui/host_colors.dart';
 import 'package:pureshell/ui/lock/app_lock_gate.dart';
 import 'package:pureshell/core/ssh/session_keeper.dart';
 import 'package:pureshell/ui/terminal/direct_input.dart';
@@ -95,7 +96,7 @@ void main() {
       (c.arguments as Map)['count'] as int,
   ];
 
-  Future<void> pumpScreen(WidgetTester t) async {
+  Future<void> pumpScreen(WidgetTester t, {Host host = _host}) async {
     PromptTracker.active.value = 0;
     final messenger = t.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
@@ -130,7 +131,7 @@ void main() {
         home: AppLockScope(
           controller: lock,
           child: TerminalScreen(
-            host: _host,
+            host: host,
             connection: conn,
             settings: TerminalSettings(store),
           ),
@@ -246,5 +247,74 @@ void main() {
     await pumpScreen(t);
     expect(find.text('Keep sessions alive'), findsNothing);
     expect(counts().last, 0); // the native side is told 0
+  });
+
+  group('host colour', () {
+    const colored = Host(
+      id: '2',
+      label: 'Prod',
+      hostname: 'example.com',
+      username: 'u',
+      colorTag: 'magenta',
+    );
+
+    // The test window is landscape by default, which hides the top bar.
+    void portrait(WidgetTester t) {
+      t.view.physicalSize = const Size(600, 1000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+    }
+
+    testWidgets('None: no stripe, plain Disconnect dialog', (t) async {
+      portrait(t);
+      await pumpScreen(t, host: _host.copyWith(colorTag: noHostColor));
+      expect(find.byKey(const ValueKey('host-color-stripe')), findsNothing);
+      await t.tap(find.byTooltip('Disconnect'));
+      await t.pumpAndSettle();
+      expect(find.text('Disconnect?'), findsOneWidget);
+    });
+
+    testWidgets('a host with nothing stored gets the default grey', (t) async {
+      portrait(t);
+      await pumpScreen(t);
+      final stripe = t.widget<ColoredBox>(
+        find.byKey(const ValueKey('host-color-stripe')),
+      );
+      expect(stripe.color, hostColorOf('grey')!.color);
+    });
+
+    testWidgets('the colour shows as a stripe and on the host name', (t) async {
+      portrait(t);
+      await pumpScreen(t, host: colored);
+      final stripe = t.widget<ColoredBox>(
+        find.byKey(const ValueKey('host-color-stripe')),
+      );
+      expect(stripe.color, hostColorOf('magenta')!.color);
+      final name = t.widget<Text>(find.text('Prod'));
+      expect(name.style?.color, hostColorOf('magenta')!.color);
+    });
+
+    testWidgets('the Disconnect dialog carries the colour, nothing else', (
+      t,
+    ) async {
+      portrait(t);
+      await pumpScreen(t, host: colored);
+      await t.tap(find.byTooltip('Disconnect'));
+      await t.pumpAndSettle();
+      final title = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(RichText),
+      );
+      final spans = <TextSpan>[];
+      for (final w in t.widgetList<RichText>(title)) {
+        w.text.visitChildren((span) {
+          if (span is TextSpan && span.text == 'Prod') spans.add(span);
+          return true;
+        });
+      }
+      expect(spans, hasLength(1));
+      expect(spans.single.style?.color, hostColorOf('magenta')!.color);
+      expect(find.text('Stay'), findsOneWidget);
+    });
   });
 }

@@ -20,6 +20,7 @@ class Host {
     this.authMethod = AuthMethod.password,
     this.keyId,
     this.allowPasswordFallback = false,
+    this.colorTag,
   });
 
   final String id;
@@ -36,6 +37,10 @@ class Host {
   /// use) a password login.
   final bool allowPasswordFallback;
 
+  /// A label colour (an id from the UI's fixed palette) to tell hosts apart.
+  /// Null: none.
+  final String? colorTag;
+
   Host copyWith({
     String? label,
     String? hostname,
@@ -45,6 +50,8 @@ class Host {
     String? keyId,
     bool clearKey = false,
     bool? allowPasswordFallback,
+    String? colorTag,
+    bool clearColor = false,
   }) => Host(
     id: id,
     label: label ?? this.label,
@@ -54,6 +61,7 @@ class Host {
     authMethod: authMethod ?? this.authMethod,
     keyId: clearKey ? null : (keyId ?? this.keyId),
     allowPasswordFallback: allowPasswordFallback ?? this.allowPasswordFallback,
+    colorTag: clearColor ? null : (colorTag ?? this.colorTag),
   );
 
   Map<String, dynamic> toJson() => {
@@ -65,6 +73,7 @@ class Host {
     'authMethod': authMethod.name,
     if (keyId != null) 'keyId': keyId,
     'allowPasswordFallback': allowPasswordFallback,
+    if (colorTag != null) 'colorTag': colorTag,
   };
 
   factory Host.fromJson(Map<String, dynamic> json) => Host(
@@ -78,6 +87,7 @@ class Host {
         AuthMethod.password,
     keyId: json['keyId'] as String?,
     allowPasswordFallback: json['allowPasswordFallback'] == true,
+    colorTag: json['colorTag'] as String?,
   );
 
   @override
@@ -90,7 +100,8 @@ class Host {
       other.username == username &&
       other.authMethod == authMethod &&
       other.keyId == keyId &&
-      other.allowPasswordFallback == allowPasswordFallback;
+      other.allowPasswordFallback == allowPasswordFallback &&
+      other.colorTag == colorTag;
 
   @override
   int get hashCode => Object.hash(
@@ -102,5 +113,6 @@ class Host {
     authMethod,
     keyId,
     allowPasswordFallback,
+    colorTag,
   );
 }

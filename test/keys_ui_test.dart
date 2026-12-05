@@ -219,6 +219,32 @@ void main() {
       return repo;
     }
 
+    testWidgets('a colour can be chosen, changed and set to None', (t) async {
+      final repo = await openHostForm(
+        t,
+        host: const Host(
+          id: 'h',
+          label: 'Prod',
+          hostname: 'example.com',
+          username: 'u',
+        ),
+      );
+      await t.tap(find.byKey(const ValueKey('host-color-blue')));
+      await t.pump();
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect((await repo.list()).single.colorTag, 'blue');
+
+      await t.pumpWidget(const SizedBox()); // Save closed the only route
+      await openHostForm(t, host: (await repo.list()).single);
+      expect(find.bySemanticsLabel('Color: Blue'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('host-color-none')));
+      await t.pump();
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
+      expect((await repo.list()).single.colorTag, 'none');
+    });
+
     testWidgets('password is the default; key choice appears on demand', (
       t,
     ) async {

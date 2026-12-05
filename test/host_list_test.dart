@@ -21,6 +21,7 @@ import 'package:pureshell/core/snippets/snippet_repository.dart';
 import 'package:pureshell/core/storage/screenshot_settings.dart';
 import 'package:pureshell/core/storage/secure_store.dart';
 import 'package:pureshell/core/storage/terminal_settings.dart';
+import 'package:pureshell/ui/host_colors.dart';
 import 'package:pureshell/ui/hosts/host_list_screen.dart';
 
 import 'fake_keystore.dart';
@@ -175,5 +176,70 @@ void main() {
       expect(find.text('Snippets'), findsNothing);
       expect(find.text('Keys'), findsOneWidget);
     });
+  });
+
+  testWidgets('a host colour is a bar on the left of its row', (t) async {
+    final store = MemorySecureStore();
+    final hosts = HostRepository(store);
+    await hosts.upsert(
+      const Host(
+        id: '1',
+        label: 'Prod',
+        hostname: 'example.com',
+        username: 'u',
+        colorTag: 'cyan',
+      ),
+    );
+    await hosts.upsert(
+      const Host(
+        id: '2',
+        label: 'Lab',
+        hostname: 'lab.example',
+        username: 'u',
+        colorTag: noHostColor,
+      ),
+    );
+    // Saved before colours existed: nothing stored, so the default grey.
+    await hosts.upsert(
+      const Host(id: '3', label: 'Old', hostname: 'old.example', username: 'u'),
+    );
+    final keystore = FakeKeystore();
+    await t.pumpWidget(
+      MaterialApp(
+        home: HostListScreen(
+          hosts: hosts,
+          knownHosts: KnownHostsStore(store),
+          settings: TerminalSettings(store),
+          keyService: KeyService(keystore, KeyRepository(store)),
+          lock: AppLockController(keystore, AppLockSettings(store)),
+          screenshots: ScreenshotSettings(store, _Window()),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    BoxDecoration decoration(String label) {
+      final box = t.widget<DecoratedBox>(
+        find
+            .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
+            .first,
+      );
+      return box.decoration as BoxDecoration;
+    }
+
+    Color bar(String label) => (decoration(label).border! as Border).left.color;
+
+    expect(bar('Prod'), hostColorOf('cyan')!.color);
+    expect(bar('Lab'), Colors.transparent);
+    expect(((decoration('Prod').border! as Border).left).width, hostBarWidth);
+    // The tint fades out past the middle, and never covers the whole row.
+    final g = decoration('Prod').gradient! as LinearGradient;
+    expect(g.stops!.last, inInclusiveRange(0.55, 0.75));
+    expect(g.colors.last.a, 0);
+    expect(g.colors.first.a, lessThan(0.5));
+    expect(decoration('Lab').gradient, isNull);
+    // A host with nothing stored gets the default grey, bar and tint.
+    expect(bar('Old'), hostColorOf('grey')!.color);
+    expect(decoration('Old').gradient, isNotNull);
   });
 }

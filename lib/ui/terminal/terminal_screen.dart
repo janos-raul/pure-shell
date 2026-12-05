@@ -20,6 +20,7 @@ import '../../core/platform_support.dart';
 import '../../core/lock/app_lock_controller.dart';
 import '../../core/snippets/snippet.dart';
 import '../../core/snippets/snippet_repository.dart';
+import '../host_colors.dart';
 import '../../core/ssh/session_keeper.dart';
 import '../../core/ssh/ssh_connection.dart';
 import '../../core/storage/terminal_settings.dart';
@@ -780,6 +781,9 @@ class _TerminalScreenState extends State<TerminalScreen>
     });
   }
 
+  /// The host's colour label, or null.
+  HostColor? get _tag => hostColorOf(widget.host.colorTag);
+
   Future<void> _confirmDisconnect() async {
     if (_disconnected) {
       if (mounted) Navigator.of(context).pop();
@@ -788,7 +792,20 @@ class _TerminalScreenState extends State<TerminalScreen>
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Disconnect?'),
+        title: _tag == null
+            ? const Text('Disconnect?')
+            : Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: 'Disconnect '),
+                    TextSpan(
+                      text: widget.host.label,
+                      style: TextStyle(color: _tag!.color),
+                    ),
+                    const TextSpan(text: '?'),
+                  ],
+                ),
+              ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
@@ -897,8 +914,25 @@ class _TerminalScreenState extends State<TerminalScreen>
         appBar: landscape
             ? null
             : AppBar(
-                title: Text(widget.host.label),
+                title: Text(
+                  widget.host.label,
+                  style: _tag == null ? null : TextStyle(color: _tag!.color),
+                ),
                 backgroundColor: const Color(0xFF121212),
+                // The host colour as a stripe under the bar.
+                bottom: _tag == null
+                    ? null
+                    : PreferredSize(
+                        preferredSize: const Size.fromHeight(3),
+                        child: ColoredBox(
+                          key: const ValueKey('host-color-stripe'),
+                          color: _tag!.color,
+                          child: const SizedBox(
+                            height: 3,
+                            width: double.infinity,
+                          ),
+                        ),
+                      ),
                 actions: [
                   if (widget.snippets != null) _snippetsButton(),
                   _disconnectButton(),
@@ -989,6 +1023,14 @@ class _TerminalScreenState extends State<TerminalScreen>
                           top: 0,
                           child: Material(
                             color: const Color(0xEE121212),
+                            shape: _tag == null
+                                ? null
+                                : Border(
+                                    bottom: BorderSide(
+                                      color: _tag!.color,
+                                      width: 3,
+                                    ),
+                                  ),
                             child: SizedBox(
                               height: 44,
                               child: Row(
@@ -998,7 +1040,14 @@ class _TerminalScreenState extends State<TerminalScreen>
                                     tooltip: 'Back',
                                     onPressed: _confirmDisconnect,
                                   ),
-                                  Expanded(child: Text(widget.host.label)),
+                                  Expanded(
+                                    child: Text(
+                                      widget.host.label,
+                                      style: _tag == null
+                                          ? null
+                                          : TextStyle(color: _tag!.color),
+                                    ),
+                                  ),
                                   if (widget.snippets != null)
                                     _snippetsButton(),
                                   _disconnectButton(),

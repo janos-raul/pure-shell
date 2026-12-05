@@ -19,6 +19,7 @@ import '../../core/hosts/host_repository.dart';
 import '../../core/hosts/known_hosts.dart';
 import '../../core/keys/key_service.dart';
 import '../../core/keys/ssh_key.dart';
+import '../host_colors.dart';
 import '../private_input.dart';
 import '../snippets/snippets_screen.dart';
 
@@ -58,6 +59,7 @@ class _HostEditScreenState extends State<HostEditScreen> {
   late AuthMethod _auth = widget.host?.authMethod ?? AuthMethod.password;
   late String? _keyId = widget.host?.keyId;
   late bool _fallback = widget.host?.allowPasswordFallback ?? false;
+  late String? _colorTag = widget.host?.colorTag ?? defaultHostColorId;
   List<SshKey> _keys = const [];
 
   @override
@@ -113,6 +115,7 @@ class _HostEditScreenState extends State<HostEditScreen> {
       authMethod: _auth,
       keyId: _auth == AuthMethod.key ? _keyId : null,
       allowPasswordFallback: _auth == AuthMethod.key && _fallback,
+      colorTag: _colorTag,
     );
     await widget.hosts.upsert(host);
     // A trusted key belongs to hostname:port. If that changed, the old entry
@@ -263,6 +266,22 @@ class _HostEditScreenState extends State<HostEditScreen> {
                 onChanged: (v) => setState(() => _fallback = v),
               ),
             ],
+            const SizedBox(height: 24),
+            Text('Color', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'A label to tell hosts apart: shown beside the host in the list '
+              'and under the top bar of its session. Grey unless you '
+              'choose another, or None.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _ColorPicker(
+              selected: _colorTag,
+              onChanged: (id) => setState(() => _colorTag = id),
+            ),
             if (widget.host != null && widget.snippets != null) ...[
               const SizedBox(height: 24),
               ListTile(
@@ -303,6 +322,80 @@ class _HostEditScreenState extends State<HostEditScreen> {
               ],
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "None" and the fixed host colours, as round swatches. The chosen one has a
+/// check mark, so the colour is not the only cue.
+class _ColorPicker extends StatelessWidget {
+  const _ColorPicker({required this.selected, required this.onChanged});
+
+  final String? selected;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = hostColorOf(selected)?.id ?? noHostColor;
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        _swatch(context, noHostColor, 'None', null, current == noHostColor),
+        for (final c in hostColors)
+          _swatch(context, c.id, c.name, c.color, current == c.id),
+      ],
+    );
+  }
+
+  Widget _swatch(
+    BuildContext context,
+    String id,
+    String name,
+    Color? color,
+    bool chosen,
+  ) {
+    final outline = Theme.of(context).colorScheme.outline;
+    return Semantics(
+      button: true,
+      selected: chosen,
+      label: 'Color: $name',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: name,
+        child: InkResponse(
+          key: ValueKey('host-color-$id'),
+          onTap: () => onChanged(id),
+          radius: 24,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color,
+                  border: Border.all(
+                    color: chosen ? Colors.white : outline,
+                    width: chosen ? 2 : 1,
+                  ),
+                ),
+                child: chosen
+                    ? Icon(
+                        id == noHostColor ? Icons.block : Icons.check,
+                        size: 18,
+                        color: id == noHostColor ? Colors.white : Colors.black,
+                      )
+                    : (id == noHostColor
+                          ? Icon(Icons.block, size: 18, color: outline)
+                          : null),
+              ),
+            ),
+          ),
         ),
       ),
     );

@@ -6,6 +6,19 @@ are `x.y.z.0`.
 
 ## 1.5.0 (unreleased)
 
+### Added
+
+- **Host colour.** Give a host one of eight colours (Edit host, Color) to tell
+  hosts apart, for example production from test. In the host list the colour is
+  a bar beside the host with a soft tint that fades out past the middle of the
+  row. In a session it is a stripe under the top bar with the host name in the
+  same colour, and the host name in the Disconnect question has it too. It is
+  only a label: the terminal itself is not tinted, and the colours leave out
+  red, amber and green, which the app keeps for errors, warnings and its own
+  accent. Every host starts with grey (the last colour), including the ones you
+  already have; choose another colour, or None, in Edit host. The colour is
+  stored with the host, encrypted like the rest of it.
+
 ### Fixed
 
 - **Newer emoji no longer shift the rest of the line.** Emoji added to Unicode
