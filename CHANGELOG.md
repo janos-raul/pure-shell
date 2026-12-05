@@ -4,6 +4,29 @@ All notable changes to Pure-Shell. Versions are the app version
 (`x.y.z`). Android builds also carry a build number (`+N`); Windows packages
 are `x.y.z.0`.
 
+## 1.4.0 (unreleased; Android and Windows)
+
+### Added
+
+- **Post-quantum key exchange.** Pure-Shell now offers the hybrid
+  `mlkem768x25519-sha256` (ML-KEM-768 with X25519) first when it connects. It
+  is used when the server supports it (OpenSSH does by default from 10.0); other
+  servers fall back to curve25519 as before. Nothing to set up. There is a Help
+  topic "How the connection is encrypted". Servers that only offer outdated
+  algorithms (SHA-1 key exchange, 1024-bit Diffie-Hellman) are not supported.
+
+### Changed
+
+- **A failed key operation now explains itself.** "The key operation failed."
+  adds that the key is probably not lost, that this can happen after a system
+  update (the fingerprint sensor and the secure hardware stop working together),
+  and to restart the phone (on Windows, the computer) and try again.
+- **SSH library updated to dartssh2 4.3.0** (also: ChaCha20-Poly1305 is the
+  first cipher on Android, much faster than AES-GCM there; on Windows AES-GCM
+  stays first and uses the system's crypto provider), `material_ui` 1.12.0 and
+  other libraries.
+- Updated the Android build tools (Gradle 9.9.3, Android Gradle Plugin 9.5.3).
+
 ## 1.3.0 (2026-11-28)
 
 ### Added
