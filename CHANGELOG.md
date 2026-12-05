@@ -4,6 +4,15 @@ All notable changes to Pure-Shell. Versions are the app version
 (`x.y.z`). Android builds also carry a build number (`+N`); Windows packages
 are `x.y.z.0`.
 
+## 1.5.0 (unreleased)
+
+### Fixed
+
+- **Newer emoji no longer shift the rest of the line.** Emoji added to Unicode
+  after version 11 (for example the coin in the chat room's welcome text) were
+  drawn one cell wide, so the text after them moved left of where it lines up in
+  other terminals. They are now two cells wide.
+
 ## 1.4.0 (2026-12-05)
 
 ### Added

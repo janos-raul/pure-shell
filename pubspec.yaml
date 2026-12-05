@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.4.0+14
+version: 1.5.0+15
 
 environment:
   sdk: ^3.13.7
@@ -39,7 +39,7 @@ dependencies:
   xterm:
     git:
       url: https://github.com/janos-raul/xterm.dart.git
-      ref: 1666e01c122ad7ca11c173554fda658cf3a7427b
+      ref: 263a04b162ce6e51d15b7a73765453d69be61f9e
   flutter_secure_storage: ^11.2.0
   crypto: ^3.0.8
   pointycastle: ^4.0.0

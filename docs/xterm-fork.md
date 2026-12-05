@@ -8,15 +8,15 @@ what is listed here.
 - Fork: https://github.com/janos-raul/xterm.dart (branch `pureshell`)
 - Based on: upstream `v4.0.0`, identical to `xterm 4.0.0` on pub.dev
 - License: MIT, unchanged; copyright notices are intact
-- Upstream pull request: none yet
+- Upstream pull requests: [#249](https://github.com/TerminalStudio/xterm.dart/pull/249) (wide emoji, change 5 below)
 
 ## What the fork changes
 
-Three commits on top of `v4.0.0` (four changes). To audit them:
+Five commits on top of `v4.0.0` (five changes). To audit them:
 
     git clone https://github.com/janos-raul/xterm.dart
     cd xterm.dart
-    git diff v4.0.0 1666e01c122ad7ca11c173554fda658cf3a7427b
+    git diff v4.0.0 263a04b162ce6e51d15b7a73765453d69be61f9e
 
 (Also in the fork: `PURESHELL_FORK.md`.)
 
@@ -38,6 +38,11 @@ Three commits on top of `v4.0.0` (four changes). To audit them:
 4. **Dev tooling only.** Dropped the abandoned `dart_code_metrics` dev
    dependency, which cannot be resolved on current Dart SDKs. It never affected
    packages that depend on xterm.
+5. **Emoji added after Unicode 11 are two cells wide.** The width table stops at
+   Unicode 11, so emoji such as U+1FA99 (coin) counted as one cell while other
+   terminals draw two, which shifted the rest of the line left (seen in the chat
+   room's welcome text). The wide ranges now cover the emoji of Unicode 12-16.
+   File: `lib/src/utils/unicode_v11.dart`. Test: `test/src/utils/unicode_wide_test.dart`.
 
 The behavior changes have tests in the fork
 (`test/src/ui/bold_bright_test.dart`, `test/src/core/escape/sgr_intensity_test.dart`):
