@@ -85,7 +85,17 @@ class KeystoreException implements Exception {
       'This key is no longer usable. Delete it and create a new one.',
     KeystoreErrorKind.busy => 'Another prompt is already showing.',
     KeystoreErrorKind.exists => 'A key with this name already exists.',
-    KeystoreErrorKind.failed => 'The key operation failed.',
+    KeystoreErrorKind.failed =>
+      windowsStub
+          ? 'The key operation failed. Your key is probably not lost: it is '
+                'kept by Windows Hello. This can happen after a Windows '
+                'update, when Windows Hello and the security chip stop '
+                'working together. Restart your computer and try again.'
+          : 'The key operation failed. Your key is probably not lost: it '
+                "stays in the phone's secure hardware. This can happen after "
+                'a system update, when the fingerprint sensor and the secure '
+                'hardware stop working together. Restart your phone and try '
+                'again.',
   };
 
   @override

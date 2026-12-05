@@ -80,6 +80,14 @@ void main() {
     );
   });
 
+  test('the generic key failure explains it and says to restart', () {
+    final text = const KeystoreException(KeystoreErrorKind.failed).message;
+    expect(text, startsWith('The key operation failed.'));
+    expect(text, contains('probably not lost'));
+    expect(text, contains('Restart your'));
+    expect(text, isNot(contains('KeystoreException')));
+  });
+
   test('software key only when the Keystore itself reports SOFTWARE', () async {
     keystore.level = SecurityLevel.software;
     final key = await service.generate(name: 'soft');
