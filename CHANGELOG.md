@@ -15,6 +15,18 @@ are `x.y.z.0`.
   topic "How the connection is encrypted". Servers that only offer outdated
   algorithms (SHA-1 key exchange, 1024-bit Diffie-Hellman) are not supported.
 
+- **Choose the key type (Create key, Advanced).** Automatic is still the
+  default and makes the strongest key your device offers: ECDSA P-256 in
+  StrongBox or the TEE on Android, a Windows Hello key on Windows. Under
+  Advanced you can pick, on Android: ECDSA P-256, **RSA 3072** (TEE only,
+  StrongBox cannot hold it), **RSA 2048** (StrongBox when the phone has it,
+  otherwise the TEE; for older servers) or **Ed25519** (a software key, labelled
+  Software). On Windows the choices are Automatic (RSA 2048 by Windows Hello)
+  and the Ed25519 software key. A hardware type your device cannot keep in
+  secure hardware is refused instead of silently made weaker. A key's type
+  cannot be changed later. There is a Help topic "Key types: which one to
+  choose".
+
 ### Changed
 
 - **A failed key operation now explains itself.** "The key operation failed."
