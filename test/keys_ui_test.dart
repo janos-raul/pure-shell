@@ -17,6 +17,7 @@ import 'package:pureshell/core/hosts/known_hosts.dart';
 import 'package:pureshell/core/keys/key_repository.dart';
 import 'package:pureshell/core/keys/key_service.dart';
 import 'package:pureshell/core/keys/keystore_api.dart';
+import 'package:pureshell/core/keys/ssh_key.dart';
 import 'package:pureshell/core/storage/secure_store.dart';
 import 'package:pureshell/ui/hosts/host_edit_screen.dart';
 import 'package:pureshell/ui/keys/keys_screen.dart';
@@ -302,5 +303,118 @@ void main() {
     await t.ensureVisible(find.text('Create'));
     await t.pumpAndSettle();
     expect(find.text('Create'), findsOneWidget);
+  });
+
+  group('Create key: Advanced', () {
+    Future<void> openDialog(WidgetTester t) async {
+      await t.tap(find.byType(FloatingActionButton));
+      await t.pumpAndSettle();
+      if (find.text('Keys can be lost').evaluate().isNotEmpty) {
+        await t.tap(find.text('I understand'));
+        await t.pumpAndSettle();
+      }
+    }
+
+    testWidgets('closed by default: the key is made as Automatic', (t) async {
+      await openKeys(t);
+      await openDialog(t);
+      expect(find.text('Advanced'), findsOneWidget);
+      expect(find.text('RSA 3072'), findsNothing); // collapsed
+      await t.enterText(find.widgetWithText(TextFormField, 'Name'), 'plain');
+      await t.tap(find.text('Create'));
+      await t.pumpAndSettle();
+      expect(keystore.types.values.single, isNull);
+      expect(keystore.ec, hasLength(1));
+    });
+
+    testWidgets('lists the Android choices, Automatic first and selected', (
+      t,
+    ) async {
+      await openKeys(t);
+      await openDialog(t);
+      await t.tap(find.text('Advanced'));
+      await t.pumpAndSettle();
+      for (final title in [
+        'Automatic (recommended)',
+        'ECDSA P-256',
+        'RSA 3072',
+        'RSA 2048',
+        'Ed25519 (software key)',
+      ]) {
+        expect(find.text(title), findsWidgets, reason: title);
+      }
+      expect(
+        find.textContaining('StrongBox cannot hold this size'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('RSA 2048 is passed to the key service', (t) async {
+      await openKeys(t);
+      await openDialog(t);
+      await t.tap(find.text('Advanced'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('RSA 2048').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('RSA 2048').last);
+      await t.pumpAndSettle();
+      await t.enterText(find.widgetWithText(TextFormField, 'Name'), 'rsa');
+      await t.tap(find.text('Create'));
+      await t.pumpAndSettle();
+      final keys = await service.list();
+      expect(keys.single.kind, KeyKind.hardwareRsa);
+      expect(keystore.types.values.single, HardwareKeyType.rsa2048);
+    });
+
+    testWidgets('Ed25519 makes a software key and says it was chosen', (
+      t,
+    ) async {
+      await openKeys(t);
+      await openDialog(t);
+      await t.tap(find.text('Advanced'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Ed25519 (software key)').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Ed25519 (software key)').last);
+      await t.pumpAndSettle();
+      await t.enterText(find.widgetWithText(TextFormField, 'Name'), 'ed');
+      await t.tap(find.text('Create'));
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Software key'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('as you chose'), findsOneWidget);
+      expect(find.textContaining('reports no secure hardware'), findsNothing);
+      expect((await service.list()).single.kind, KeyKind.softwareEd25519);
+    });
+
+    testWidgets('expanded, it still fits above the keyboard on a phone', (
+      t,
+    ) async {
+      t.view.physicalSize = const Size(1080, 1920);
+      t.view.devicePixelRatio = 2.625;
+      t.view.viewInsets = const FakeViewPadding(bottom: 1100);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: pureShellTheme(),
+          home: KeysScreen(keyService: service),
+        ),
+      );
+      await t.pumpAndSettle();
+      await openDialog(t);
+      await t.ensureVisible(find.text('Advanced'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Advanced'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      await t.ensureVisible(find.text('Create'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    });
   });
 }

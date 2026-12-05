@@ -122,16 +122,18 @@ class _KeysScreenState extends State<KeysScreen> {
       await widget.keyService.markLossNoticeShown();
     }
     if (!mounted) return;
-    final result = await showDialog<({String name, String comment})>(
-      context: context,
-      builder: (_) => const _NewKeyDialog(),
-    );
+    final result =
+        await showDialog<({String name, String comment, KeyChoice choice})>(
+          context: context,
+          builder: (_) => const _NewKeyDialog(),
+        );
     if (result == null || !mounted) return;
     setState(() => _busy = true);
     try {
       final key = await widget.keyService.generate(
         name: result.name,
         comment: result.comment,
+        choice: result.choice,
       );
       await _reload();
       if (!mounted) return;
@@ -144,7 +146,17 @@ class _KeysScreenState extends State<KeysScreen> {
           builder: (c) => AlertDialog(
             title: const Text('Software key'),
             content: Text(
-              windowsStub
+              result.choice == KeyChoice.ed25519
+                  ? (windowsStub
+                        ? 'This is a software key, as you chose. It is made '
+                              'by Pure-Shell and kept encrypted for your '
+                              'Windows account (Windows data protection), not '
+                              'by a TPM, and using it asks for no '
+                              'confirmation.'
+                        : 'This is a software key, as you chose. It is '
+                              'protected by the Keystore and your fingerprint '
+                              'or screen lock, but not by secure hardware.')
+                  : windowsStub
                   ? 'Windows Hello is not set up, so this is a software key. '
                         'It is kept encrypted for your Windows '
                         'account (Windows data protection), not by a TPM, and '
@@ -260,12 +272,59 @@ class _NewKeyDialogState extends State<_NewKeyDialog> {
   /// from then on it follows what is typed.
   var _triedCreate = false;
 
+  var _choice = KeyChoice.automatic;
+
   @override
   void dispose() {
     _name.dispose();
     _comment.dispose();
     super.dispose();
   }
+
+  /// Windows Hello makes RSA-2048 only (that is Automatic there), so only
+  /// Automatic and Ed25519 are real choices on Windows.
+  List<KeyChoice> get _choicesHere => windowsStub
+      ? const [KeyChoice.automatic, KeyChoice.ed25519]
+      : const [
+          KeyChoice.automatic,
+          KeyChoice.ecdsaP256,
+          KeyChoice.rsa3072,
+          KeyChoice.rsa2048,
+          KeyChoice.ed25519,
+        ];
+
+  String _choiceTitle(KeyChoice c) => switch (c) {
+    KeyChoice.automatic => 'Automatic (recommended)',
+    KeyChoice.ecdsaP256 => 'ECDSA P-256',
+    KeyChoice.rsa3072 => 'RSA 3072',
+    KeyChoice.rsa2048 => 'RSA 2048',
+    KeyChoice.ed25519 => 'Ed25519 (software key)',
+  };
+
+  String _choiceHelp(KeyChoice c) => switch (c) {
+    KeyChoice.automatic =>
+      windowsStub
+          ? 'Windows Hello RSA 2048, in the TPM where available.'
+          : 'The strongest your phone offers: ECDSA P-256 in StrongBox, or '
+                'in the TEE if there is no StrongBox.',
+    KeyChoice.ecdsaP256 =>
+      'Hardware key, small and fast, supported by current servers. This is '
+          'what Automatic makes on a phone with secure hardware.',
+    KeyChoice.rsa3072 =>
+      'Hardware key for servers that need RSA. Kept in the TEE: StrongBox '
+          'cannot hold this size. Can take a few seconds to create.',
+    KeyChoice.rsa2048 =>
+      'Hardware key for older servers that need RSA. In StrongBox when your '
+          'phone has it, otherwise the TEE. Can take several seconds to '
+          'create.',
+    KeyChoice.ed25519 =>
+      windowsStub
+          ? 'For services that only accept Ed25519. A software key, kept '
+                'encrypted for your Windows account, not in the TPM.'
+          : 'For services that only accept Ed25519. A software key: '
+                'protected by the Keystore and your fingerprint or screen '
+                'lock, not by secure hardware.',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -302,6 +361,29 @@ class _NewKeyDialogState extends State<_NewKeyDialog> {
                 helperMaxLines: 2,
               ),
             ),
+            const SizedBox(height: 8),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Advanced'),
+              subtitle: Text(_choiceTitle(_choice)),
+              children: [
+                RadioGroup<KeyChoice>(
+                  groupValue: _choice,
+                  onChanged: (v) => setState(() => _choice = v ?? _choice),
+                  child: Column(
+                    children: [
+                      for (final c in _choicesHere)
+                        RadioListTile<KeyChoice>(
+                          contentPadding: EdgeInsets.zero,
+                          value: c,
+                          title: Text(_choiceTitle(c)),
+                          subtitle: Text(_choiceHelp(c)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -317,6 +399,7 @@ class _NewKeyDialogState extends State<_NewKeyDialog> {
               Navigator.pop(context, (
                 name: _name.text.trim(),
                 comment: _comment.text,
+                choice: _choice,
               ));
             }
           },
