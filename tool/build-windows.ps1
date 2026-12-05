@@ -2,8 +2,10 @@
 # Copyright (C) 2026 Janos-Raul
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Builds the Windows release and copies it to debug\win_build (gitignored),
-# replacing what was there. Run from anywhere:
+# Builds the Windows release and copies it to its own folder per version and
+# mode, debug\win_build\<version>-<mode> (gitignored), e.g.
+# debug\win_build\1.4.0+14-release. Only that folder is replaced; builds of
+# other versions stay. Run from anywhere:
 #
 #   pwsh tool/build-windows.ps1            release build, then copy
 #   pwsh tool/build-windows.ps1 -Clean     flutter clean first
@@ -23,7 +25,10 @@ Set-Location $root
 
 $mode = if ($DebugBuild) { 'debug' } else { 'release' }
 $source = Join-Path $root "build\windows\x64\runner\$((Get-Culture).TextInfo.ToTitleCase($mode))"
-$target = Join-Path $root 'debug\win_build'
+$version = (Select-String -Path (Join-Path $root 'pubspec.yaml') `
+    -Pattern '^version:\s*(\S+)').Matches[0].Groups[1].Value
+if (-not $version) { throw 'no version in pubspec.yaml' }
+$target = Join-Path $root "debug\win_build\$version-$mode"
 
 if ($Clean) {
     Write-Host '== flutter clean'
@@ -38,11 +43,11 @@ if (-not (Test-Path (Join-Path $source 'pureshell.exe'))) {
     throw "no pureshell.exe in $source"
 }
 
-# Replace the old copy. Never touch anything outside debug\win_build.
+# Replace the old copy of this version and mode only.
 if (Test-Path $target) {
     if ((Get-Process pureshell -ErrorAction SilentlyContinue |
-         Where-Object { $_.Path -like "$target*" })) {
-        throw 'Pure-Shell is running from debug\win_build: close it first'
+         Where-Object { $_.Path -like "$target\*" })) {
+        throw "Pure-Shell is running from $target`: close it first"
     }
     Remove-Item -LiteralPath $target -Recurse -Force
 }
